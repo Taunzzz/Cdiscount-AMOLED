@@ -1,3 +1,9 @@
+## [1.0.0-dev.10](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.9...v1.0.0-dev.10) (2026-12-28)
+
+### ✨ New Features
+
+* extend AMOLED to basket and customer account while excluding authentication and payment ([fbe2bd3](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/fbe2bd3b698ac0c5d44aacfd9b213271a012ab42))
+
 ## [1.0.0-dev.9](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.8...v1.0.0-dev.9) (2026-12-28)
 
 ### 🐛 Bug Fixes
