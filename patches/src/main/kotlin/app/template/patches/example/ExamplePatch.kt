@@ -20,14 +20,14 @@ private val script = """
   'use strict';
   if (window.top !== window) return;
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV10) return;
-  window.__nicoAmoledV10 = true;
+  if (window.__nicoAmoledV11) return;
+  window.__nicoAmoledV11 = true;
   const began=Math.round(performance.now());
   const stats={suspensions:0,hidden:0,isolated:0,styleLost:0,white:0,searchWhite:0};
   const events=[];
   function note(message){events.push(Math.round(performance.now())+'ms '+message);if(events.length>12)events.shift();}
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v10';
+  style.id = 'nico-amoled-v11';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
     'html body [data-nico-bg="base"]{background-color:#000!important;transition:none!important}',
@@ -358,7 +358,7 @@ private val script = """
     button.addEventListener('click',()=>{
       if(!panel.hidden){panel.hidden=true;return;}
       const paints=performance.getEntriesByType('paint').map(x=>x.name+': '+Math.round(x.startTime)+'ms');
-      panel.textContent=['V0.10 / injection '+began+'ms',...paints,
+      panel.textContent=['V0.11 / injection '+began+'ms',...paints,
         'Suspensions: '+stats.suspensions,'Formulaires caches: '+stats.hidden,'Champs visibles isoles: '+stats.isolated,
         'CSS retire/desactive: '+stats.styleLost,'Fond clair detecte: '+stats.white,
         'Recherche claire detectee: '+stats.searchWhite,
@@ -451,8 +451,8 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
-    name = "Cdiscount AMOLED v0.10 (experimental)",
-    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. v0.10.",
+    name = "Cdiscount AMOLED v0.11 (experimental)",
+    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation. v0.11.",
     default = false
 ) {
     compatibleWith(target)
@@ -481,6 +481,7 @@ val cdiscountAmoledPatch = patch(
         webViewFactory.addInstructions(hookIndex + 1, """
             const-string t0, ${smaliString(script)}
             invoke-static {v$webViewRegister, t0}, Lnico/amoled/DocumentStart;->install(Landroid/webkit/WebView;Ljava/lang/String;)V
+            invoke-static {p0, v$webViewRegister}, Lnico/amoled/DocumentStart;->installBackNavigation(Landroid/app/Activity;Landroid/webkit/WebView;)V
         """.trimIndent())
         fallback.returnEarly(true)
         pageStarted.addInstructions(0, """
