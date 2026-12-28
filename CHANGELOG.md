@@ -1,3 +1,9 @@
+## [1.0.0-dev.8](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.7...v1.0.0-dev.8) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* avoid global theme cleanup for hidden forms and diagnose flashes ([b75415c](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/b75415c5b19e88f0a0cc666f38af3f5080034169))
+
 ## [1.0.0-dev.7](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.6...v1.0.0-dev.7) (2026-12-28)
 
 ### 🐛 Bug Fixes
