@@ -20,18 +20,24 @@ private val script = """
   'use strict';
   if (window.top !== window) return;
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV11) return;
-  window.__nicoAmoledV11 = true;
+  if (window.__nicoAmoledV12) return;
+  window.__nicoAmoledV12 = true;
   const began=Math.round(performance.now());
   const stats={suspensions:0,hidden:0,isolated:0,styleLost:0,white:0,searchWhite:0};
   const events=[];
   function note(message){events.push(Math.round(performance.now())+'ms '+message);if(events.length>12)events.shift();}
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v11';
+  style.id = 'nico-amoled-v12';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
     'html body [data-nico-bg="base"]{background-color:#000!important;transition:none!important}',
     'html body [data-nico-bg="card"]{background-color:#121212!important;transition:none!important}',
+    'html body [data-nico-bg="soft-blue"]{background-color:#1a2339!important;transition:none!important}',
+    'html body [data-nico-bg="soft-warm"]{background-color:#292512!important;transition:none!important}',
+    'html body [data-nico-bg="soft-green"]{background-color:#142925!important;transition:none!important}',
+    'html body [data-nico-fg="ink"]{color:#202a33!important}',
+    'html body [data-nico-fg="inkblue"]{color:#292190!important}',
+    'html[data-nico-account] body :where(a,button,[role="button"],[role="menuitem"],[role="tab"]):not([data-nico-private],[data-nico-private] *){-webkit-tap-highlight-color:rgba(125,149,255,.20)!important}',
     'html body [data-nico-flat]{background-image:none!important}',
     'html body [data-nico-fg]{-webkit-text-fill-color:currentColor!important;transition:none!important}',
     'html body [data-nico-opacity]{opacity:1!important}',
@@ -88,6 +94,31 @@ private val script = """
   const neutral = c => c && Math.max(...c) - Math.min(...c) <= 35;
   const luminance = c => c.map(v => { const x=v/255; return x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4); }).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
   const contrast = (a,b) => {const x=luminance(a), y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+  function accountPage(host, path) {
+    return host.toLowerCase()==='clients.cdiscount.com' ||
+      /^\/(?:account|customer|compte|espace[-_]?client|mes[-_]?commandes)(?:[\/.\-]|$)/i.test(path);
+  }
+  // Pale tints in customer cards and status banners are surfaces, not brand colors.
+  // Leave vivid promotional buttons, photos and artwork alone.
+  function accountTint(c) {
+    if (!c || c[3]<.65) return null;
+    const a=c.slice(0,3), [r,g,b]=a;
+    if (luminance(a)<.52) return null;
+    if (Math.min(...a)<145 || Math.max(...a)-Math.min(...a)>112) return neutral(a)?'card':null;
+    if (b>r+12 && b>=g) return 'soft-blue';
+    if (r>b+15 && g>b+12) return 'soft-warm';
+    if (g>r+10) return 'soft-green';
+    return 'card';
+  }
+  function accountGradient(s) {
+    if (!/^(?:repeating-)?(?:linear|radial)-gradient\(/.test(s)) return null;
+    const stops=(s.match(/rgba?\([^)]*\)/g)||[]).map(rgba);
+    if (stops.length<2) return null;
+    const kinds=stops.filter(c=>c&&c[3]>.05).map(accountTint);
+    if (!kinds.length || kinds.some(x=>!x)) return null;
+    return kinds.find(x=>x!=='card')||'card';
+  }
+  const surfaces={'base':'#000000','card':'#121212','soft-blue':'#1a2339','soft-warm':'#292512','soft-green':'#142925'};
   const mediaWrapper = e => e.children.length > 0 && Array.from(e.children).every(x=>x.matches('img,picture,svg,video,canvas'));
   // Save the site's original inline declarations; only override visual colors.
   const forcedColors = new Map();
@@ -118,16 +149,18 @@ private val script = """
   // Restrict aggressive overrides to the neutral backgrounds already identified.
   function stabilizeSurface(e, kind) {
     const s=getComputedStyle(e), c=rgba(s.backgroundColor);
-    const target=kind==='card'?'#121212':'#000000';
-    if (c && c[3]>.3 && neutral(c.slice(0,3)) && luminance(c.slice(0,3))>.03) {
+    const target=surfaces[kind]||surfaces.base;
+    if (c && c[3]>.3 && ((neutral(c.slice(0,3)) && luminance(c.slice(0,3))>.03) ||
+        (accountPage(location.hostname,location.pathname) && accountTint(c)))) {
       forceSurfaceProperty(e,'background-color',target);
     }
-    if (e.hasAttribute('data-nico-flat') && neutralGradient(s.backgroundImage)) {
+    if (e.hasAttribute('data-nico-flat') && (neutralGradient(s.backgroundImage) ||
+        (accountPage(location.hostname,location.pathname) && accountGradient(s.backgroundImage)))) {
       forceSurfaceProperty(e,'background-image','none');
     }
 
   }
-  const foregrounds = {light:'#f2f2f2',blue:'#b0b0ff',green:'#69d998',red:'#ff7097'};
+  const foregrounds = {light:'#f2f2f2',blue:'#b0b0ff',green:'#69d998',red:'#ff7097',ink:'#202a33',inkblue:'#292190'};
   const properties = ['color','-webkit-text-fill-color'];
   function forceColor(e, color) {
     let saved=forcedColors.get(e);
@@ -164,6 +197,7 @@ private val script = """
   }
   const cleanup = () => {
     style.remove();
+    document.documentElement?.removeAttribute('data-nico-account');
     document.querySelector('[data-nico-diagnostic]')?.remove();
     document.querySelectorAll('[data-nico-private]').forEach(e=>e.removeAttribute('data-nico-private'));
     protectedRoots=[];hiddenPresent=false;visiblePresent=false;
@@ -232,6 +266,12 @@ private val script = """
       }
       return;
     }
+    const account=accountPage(location.hostname,location.pathname);
+    if(themed && account!==document.documentElement.hasAttribute('data-nico-account')) {
+      cleanup();themed=false;
+    }
+    if(account) document.documentElement.setAttribute('data-nico-account','');
+    else document.documentElement.removeAttribute('data-nico-account');
     const released=refreshProtectedRoots();
     const recovered=!style.isConnected;
     if (recovered && themed) {stats.styleLost++;note('feuille de style retiree');}
@@ -263,6 +303,14 @@ private val script = """
       const brightWash = fullWidth && translucent && translucent[3]>.65 &&
         neutral(translucent.slice(0,3)) && luminance(translucent.slice(0,3))>.65;
       const flat = neutralGradient(s.backgroundImage);
+      const tint=account && !mediaWrapper(e) && !e.matches('input,textarea,select') ?
+        accountTint(translucent)||accountGradient(s.backgroundImage) : null;
+      // Account cards can have decorative images over pale background colors.
+      // Keep those images; only replace a gradient if all visible stops are pale.
+      if(tint && (!e.hasAttribute('data-nico-bg') || tint!=='card')) {
+        e.setAttribute('data-nico-bg',tint);
+        if(accountGradient(s.backgroundImage)) e.setAttribute('data-nico-flat','');
+      }
       if (((neutral(bg) || brightWash) && s.backgroundImage==='none' || flat) && !mediaWrapper(e) && !e.hasAttribute('data-nico-bg') && !e.matches('input,textarea,select')) {
         const surface = /^(MAIN|HEADER|FOOTER|NAV|SECTION)$/.test(e.tagName) || fullWidth || (bg && Math.max(...bg)<=32);
         e.setAttribute('data-nico-bg',surface?'base':'card');
@@ -284,6 +332,9 @@ private val script = """
       if (s.backgroundImage==='none') {
         if (c && c[3]>=.98) bg=c.slice(0,3);
         else { const parent=bgOf(e.parentElement); if (parent) bg=c?composite(c,parent):parent; }
+      } else if (account && c && c[3]>=.98 && !mediaWrapper(e)) {
+        // Decorative card art must not make its declared surface unknowable.
+        bg=c.slice(0,3);
       } else if (e.closest(control)) {
         const parent=bgOf(e.parentElement);
         if (parent) bg=c?composite(c,parent):parent;
@@ -301,8 +352,26 @@ private val script = """
       const leaf=Array.from(e.childNodes).some(n=>n.nodeType===3 && n.length>0);
       if (!leaf) continue;
       const s=getComputedStyle(e), bg=bgOf(e);
-      const fg=rgba(s.webkitTextFillColor)||rgba(s.color);
-      if (!fg || !bg || !neutral(bg) || luminance(bg)>.20) {
+      let fg=rgba(s.webkitTextFillColor)||rgba(s.color);
+      if(account && bg && luminance(bg)>.52 && accountTint(bg.concat(1))) {
+        // If a remaining light surface cannot be safely darkened, restore
+        // the site's foreground and use dark ink only when contrast still fails.
+        const wasInk=e.matches('[data-nico-fg="ink"],[data-nico-fg="inkblue"]');
+        if(wasInk && fg && contrast(composite(fg,bg),bg)>=4.5) continue;
+        if(!wasInk) {restoreColor(e);e.removeAttribute('data-nico-fg');}
+        const original=getComputedStyle(e);
+        fg=rgba(original.webkitTextFillColor)||rgba(original.color);
+        if(fg && contrast(composite(fg,bg),bg)<4.5) {
+          const kind=fg[2]>fg[0]+20 && fg[2]>fg[1]+20?'inkblue':'ink';
+          e.setAttribute('data-nico-fg',kind);forceColor(e,foregrounds[kind]);
+        }
+        continue;
+      }
+      if(account && e.matches('[data-nico-fg="ink"],[data-nico-fg="inkblue"]')) {
+        restoreColor(e);e.removeAttribute('data-nico-fg');
+        const original=getComputedStyle(e);fg=rgba(original.webkitTextFillColor)||rgba(original.color);
+      }
+      if (!fg || !bg || (!neutral(bg) && !(account && luminance(bg)<.13)) || luminance(bg)>.20) {
         if (forcedColors.has(e)) { restoreColor(e); e.removeAttribute('data-nico-fg'); }
         continue;
       }
@@ -358,7 +427,7 @@ private val script = """
     button.addEventListener('click',()=>{
       if(!panel.hidden){panel.hidden=true;return;}
       const paints=performance.getEntriesByType('paint').map(x=>x.name+': '+Math.round(x.startTime)+'ms');
-      panel.textContent=['V0.11 / injection '+began+'ms',...paints,
+      panel.textContent=['V0.12 / injection '+began+'ms',...paints,
         'Suspensions: '+stats.suspensions,'Formulaires caches: '+stats.hidden,'Champs visibles isoles: '+stats.isolated,
         'CSS retire/desactive: '+stats.styleLost,'Fond clair detecte: '+stats.white,
         'Recherche claire detectee: '+stats.searchWhite,
@@ -433,7 +502,22 @@ private val script = """
     if (rescan || !style.isConnected) update();
     else if (changed.size || blocked() || !themed) update(changed);
     diagnostic();
-  }).observe(document,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','style','type','autocomplete','role','aria-modal','aria-selected','aria-pressed','aria-disabled','disabled','hidden']});
+  }).observe(document,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','style','type','autocomplete','role','aria-modal','aria-selected','aria-pressed','aria-current','aria-expanded','aria-disabled','disabled','hidden']});
+  // Pseudo-class styles can change on touch/focus without a DOM mutation.
+  // Revisit only the touched account component and its surrounding rows.
+  function refreshInteraction(event) {
+    if (!accountPage(location.hostname,location.pathname) || blocked() || !(event.target instanceof Element) || protectedElement(event.target)) return;
+    const touched=new Set();
+    for(let n=event.target, depth=0;n && n!==document.body && depth<6;n=n.parentElement,depth++) {
+      if(n===document.documentElement) break;
+      touched.add(n);
+      if(n.matches('a,button,li,[role="button"],[role="menuitem"],[role="tab"]'))
+        n.querySelectorAll('*').forEach(e=>touched.add(e));
+    }
+    requestAnimationFrame(()=>update(touched));
+  }
+  for(const name of ['pointerdown','pointerup','pointercancel','pointerover','focusin','focusout'])
+    document.addEventListener(name,refreshInteraction,true);
   let path=location.href;
   // Restore the stylesheet on route changes or if a site renderer replaces it.
   setInterval(()=>{
@@ -451,8 +535,8 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
-    name = "Cdiscount AMOLED v0.11 (experimental)",
-    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation. v0.11.",
+    name = "Cdiscount AMOLED v0.12 (experimental)",
+    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation and improves customer account contrasts. v0.12.",
     default = false
 ) {
     compatibleWith(target)
