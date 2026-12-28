@@ -20,18 +20,19 @@ private val script = """
   'use strict';
   if (window.top !== window) return;
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV16) return;
-  window.__nicoAmoledV16 = true;
+  if (window.__nicoAmoledV17) return;
+  window.__nicoAmoledV17 = true;
   const began=Math.round(performance.now());
   const stats={suspensions:0,hidden:0,isolated:0,styleLost:0,white:0,searchWhite:0};
   const events=[];
   function note(message){events.push(Math.round(performance.now())+'ms '+message);if(events.length>12)events.shift();}
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v16';
+  style.id = 'nico-amoled-v17';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
     'html body [data-nico-bg="base"]{background-color:#000!important;transition:none!important}',
     'html body [data-nico-photo]{border-radius:12px!important}',
+    'html body [data-nico-promobg]{border-radius:12px!important}',
     'html body [data-nico-bg="card"]{background-color:#121212!important;transition:none!important}',
     'html body [data-nico-bg="soft-blue"]{background-color:#1a2339!important;transition:none!important}',
     'html body [data-nico-bg="soft-warm"]{background-color:#292512!important;transition:none!important}',
@@ -192,7 +193,7 @@ private val script = """
     }
     forcedColors.delete(e);
   }
-  const markers=['data-nico-bg','data-nico-fg','data-nico-border','data-nico-search','data-nico-flat','data-nico-opacity','data-nico-quiet-link','data-nico-photo'];
+  const markers=['data-nico-bg','data-nico-fg','data-nico-border','data-nico-search','data-nico-flat','data-nico-opacity','data-nico-quiet-link','data-nico-photo','data-nico-promobg'];
   const markedSelector=markers.map(k=>'['+k+']').join(',');
   function clearElement(e) {
     restoreColor(e);restoreSurface(e);focusForced.delete(e);
@@ -398,6 +399,24 @@ private val script = """
     previous.filter(n=>!frames.includes(n)).forEach(n=>n.removeAttribute(photoMarker));
     photoFrames.set(e,frames);
   }
+  // Some editorial cards are DIVs with URL-backed CSS backgrounds, not
+  // IMG elements. Round the painted surface, preserving the artwork.
+  const promoBgMarker='data-nico-promobg';
+  function promoDimensions(w,h,viewportHeight) {
+    return w>=160&&h>=100&&h<=Math.max(500,viewportHeight*1.15)&&w/h>=.46&&w/h<=3.5;
+  }
+  function roundPromoBackground(e,cs) {
+    const marked=e.hasAttribute(promoBgMarker);
+    if(!e.matches('div,section,article,a')||!/(?:url|image-set)\(/i.test(cs.backgroundImage||'')) {
+      if(marked)e.removeAttribute(promoBgMarker);
+      return;
+    }
+    const rect=e.getBoundingClientRect();
+    const eligible=!photoExcluded(e)&&promoDimensions(rect.width,rect.height,window.innerHeight)&&
+      (marked||squareCorners(e));
+    if(eligible&&!marked)e.setAttribute(promoBgMarker,'');
+    else if(!eligible&&marked)e.removeAttribute(promoBgMarker);
+  }
   function photoLoaded(event) {
     if(themed&&!blocked()&&event.target instanceof Element&&event.target.matches('img'))roundPhoto(event.target);
   }
@@ -475,6 +494,7 @@ private val script = """
         continue;
       }
       const s = getComputedStyle(e);
+      roundPromoBackground(e,s);
       const bg = rgb(s.backgroundColor);
       const translucent=rgba(s.backgroundColor);
       const fullWidth = e.clientWidth >= viewport * .88;
@@ -637,7 +657,7 @@ private val script = """
   }
   function inspectAt(x,y,target) {
     if(blocked() || !inspectable(target)) return ['Zone protegee ou indisponible'];
-    const out=['V0.16 CSS | scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
+    const out=['V0.17 CSS | scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
       'Theme actif: '+(themed?'OUI':'NON')+' | marqueur compte: '+(document.documentElement.hasAttribute('data-nico-account')?'OUI':'NON')];
     const seen=new Set();
     function add(e,label) {
@@ -678,7 +698,7 @@ private val script = """
     }
     function showCounters() {
       const paints=performance.getEntriesByType('paint').map(x=>x.name+': '+Math.round(x.startTime)+'ms');
-      panel.textContent=['V0.16 / injection '+began+'ms',...paints,
+      panel.textContent=['V0.17 / injection '+began+'ms',...paints,
         'Scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
         'Suspensions: '+stats.suspensions,'Formulaires caches: '+stats.hidden,'Champs visibles isoles: '+stats.isolated,
         'CSS retire/desactive: '+stats.styleLost,'Fond clair detecte: '+stats.white,
@@ -855,8 +875,8 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
-    name = "Cdiscount AMOLED v0.16 (experimental)",
-    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation and improves customer account contrasts. Themes open customer-account Shadow DOM components; dark focus states for customer-account links; rounded product photos; local CSS inspector retained. v0.16.",
+    name = "Cdiscount AMOLED v0.17 (experimental)",
+    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation and improves customer account contrasts. Themes open customer-account Shadow DOM components; dark focus states for customer-account links; rounded product photos and promotional image backgrounds; local CSS inspector retained. v0.17.",
     default = false
 ) {
     compatibleWith(target)
