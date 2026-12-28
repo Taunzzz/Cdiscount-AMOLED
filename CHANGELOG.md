@@ -1,3 +1,9 @@
+## [1.0.0-dev.16](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.15...v1.0.0-dev.16) (2026-12-28)
+
+### ✨ New Features
+
+* round large product photos without changing layout or brand icons ([08d1a37](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/08d1a379e2b5a2ca258568fbf03709f9d3637f23))
+
 ## [1.0.0-dev.15](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.14...v1.0.0-dev.15) (2026-12-28)
 
 ### 🐛 Bug Fixes
