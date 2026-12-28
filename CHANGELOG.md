@@ -1,3 +1,9 @@
+## [1.0.0-dev.7](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.6...v1.0.0-dev.7) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* stabilize neutral page surfaces during dynamic product rendering ([bafded1](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/bafded12263667c2b61a6d4dc4e3f95013ab1b44))
+
 ## [1.0.0-dev.6](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.5...v1.0.0-dev.6) (2026-12-28)
 
 ### 🐛 Bug Fixes
