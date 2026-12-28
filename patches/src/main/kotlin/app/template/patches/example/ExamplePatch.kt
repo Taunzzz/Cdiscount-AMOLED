@@ -20,14 +20,14 @@ private val script = """
   'use strict';
   if (window.top !== window) return;
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV13) return;
-  window.__nicoAmoledV13 = true;
+  if (window.__nicoAmoledV14) return;
+  window.__nicoAmoledV14 = true;
   const began=Math.round(performance.now());
   const stats={suspensions:0,hidden:0,isolated:0,styleLost:0,white:0,searchWhite:0};
   const events=[];
   function note(message){events.push(Math.round(performance.now())+'ms '+message);if(events.length>12)events.shift();}
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v13';
+  style.id = 'nico-amoled-v14';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
     'html body [data-nico-bg="base"]{background-color:#000!important;transition:none!important}',
@@ -195,7 +195,89 @@ private val script = """
     restoreColor(e);restoreSurface(e);
     markers.forEach(k=>e.removeAttribute(k));
   }
+  // Web components may paint their card backgrounds inside open shadow
+  // roots. Document selectors and MutationObservers do not cross that boundary.
+  // Never hook attachShadow or try to access closed/third-party frames.
+  const shadowRecords=new Map();
+  const shadowCSS=expectedCSS.split('\n')
+    .filter(rule=>rule.startsWith('html body '))
+    .map(rule=>rule.slice('html body '.length)).join('\n')+
+    '\n:where(a,button,[role="button"],[role="menuitem"],[role="tab"]){-webkit-tap-highlight-color:rgba(125,149,255,.20)!important}';
+  function composedParent(e) {
+    return e.assignedSlot || e.parentElement || e.getRootNode()?.host || null;
+  }
+  function inComposedTree(e, root) {
+    for(let n=e;n instanceof Element;n=composedParent(n)) if(n===root) return true;
+    return false;
+  }
+  function composedMedia(e) {
+    for(let n=e;n instanceof Element;n=composedParent(n)) if(n.matches(media))return true;
+    return false;
+  }
+  function discoverOpenRoots(elements) {
+    const found=new Set();
+    if(elements) for(const root of shadowRecords.keys()) if(root.host.isConnected)found.add(root);
+    const visited=new Set();
+    function visit(e) {
+      if(!(e instanceof Element)||visited.has(e)||!e.isConnected)return;
+      const root=e.shadowRoot;
+      if(!root||composedMedia(e))return;
+      visited.add(e);
+      found.add(root);
+      root.querySelectorAll('*').forEach(visit);
+    }
+    if(elements) Array.from(elements).forEach(visit);
+    else document.querySelectorAll('body *').forEach(visit);
+    return found;
+  }
+  function clearShadow(root, record) {
+    record.sheet.remove();
+    root.querySelectorAll(markedSelector).forEach(clearElement);
+  }
+  function disconnectShadows() {
+    for(const [root,record] of shadowRecords) {
+      record.observer.disconnect();clearShadow(root,record);
+      root.querySelectorAll('[data-nico-private]').forEach(e=>e.removeAttribute('data-nico-private'));
+      root.host.removeAttribute('data-nico-private');
+    }
+    shadowRecords.clear();
+  }
+  function syncShadows(roots) {
+    for(const [root,record] of shadowRecords) if(!roots.has(root)||!root.host.isConnected) {
+      record.observer.disconnect();clearShadow(root,record);shadowRecords.delete(root);
+    }
+    for(const root of roots) {
+      let record=shadowRecords.get(root);
+      if(!record) {
+        const sheet=document.createElement('style');
+        sheet.textContent=shadowCSS;
+        let pending=false;
+        const observer=new MutationObserver(records=>{
+          if(records.every(r=>r.target===sheet || (r.type==='childList' &&
+              Array.from(r.addedNodes).concat(Array.from(r.removedNodes)).every(n=>n===sheet))))return;
+          if(pending)return;
+          pending=true;
+          requestAnimationFrame(()=>{
+            pending=false;
+            if(!root.host.isConnected || !shadowRecords.has(root))return;
+            update(new Set([root.host,...root.querySelectorAll('*'),...root.host.querySelectorAll('*')]));
+          });
+        });
+        record={sheet,observer};
+        shadowRecords.set(root,record);
+        observer.observe(root,{childList:true,subtree:true,characterData:true,attributes:true,
+          attributeFilter:['class','style','type','autocomplete','role','aria-modal','aria-selected','aria-pressed','aria-current','aria-expanded','aria-disabled','disabled','hidden']});
+      }
+      if(protectedElement(root.host)) {
+        clearShadow(root,record);
+      } else {
+        if(!record.sheet.isConnected)root.appendChild(record.sheet);
+        if(record.sheet.textContent!==shadowCSS)record.sheet.textContent=shadowCSS;
+      }
+    }
+  }
   const cleanup = () => {
+    disconnectShadows();
     style.remove();
     document.documentElement?.removeAttribute('data-nico-account');
     document.querySelector('[data-nico-diagnostic]')?.remove();
@@ -226,14 +308,19 @@ private val script = """
     return '';
   }
   function blocked() { return !!blockReason(); }
-  function refreshProtectedRoots() {
+  function refreshProtectedRoots(openRoots) {
     const fields=Array.from(document.querySelectorAll(privateInputs));
+    const shadowHosts=[];
+    for(const root of openRoots||[]) {
+      const inner=Array.from(root.querySelectorAll(privateInputs));
+      if(inner.length) {fields.push(...inner);shadowHosts.push(root.host);}
+    }
     const previous=protectedRoots;
     const rootFor=e=>{
       const root=e.closest('dialog,[role="dialog"],[aria-modal="true"]') || e.closest('form') || e.parentElement || e;
       return root===document.body || root===document.documentElement ? e : root;
     };
-    protectedRoots=Array.from(new Set(fields.map(rootFor)));
+    protectedRoots=Array.from(new Set([...fields.map(rootFor),...shadowHosts]));
     const hasVisible=fields.some(visibleField);
     const hasHidden=fields.length>0 && !hasVisible;
     if(hasHidden && !hiddenPresent){stats.hidden++;note('formulaire masque isole');}
@@ -253,7 +340,7 @@ private val script = """
     }
     return released;
   }
-  function protectedElement(e) {return protectedRoots.some(root=>root===e || root.contains(e));}
+  function protectedElement(e) {return protectedRoots.some(root=>root===e || root.contains(e) || inComposedTree(e,root));}
   let themed = false;
   const control = 'button,[role="button"],[role="tab"],[role="option"],[role="radio"]';
   function update(elements) {
@@ -272,7 +359,10 @@ private val script = """
     }
     if(account) document.documentElement.setAttribute('data-nico-account','');
     else document.documentElement.removeAttribute('data-nico-account');
-    const released=refreshProtectedRoots();
+    const openRoots=account?discoverOpenRoots((!themed||!style.isConnected)?null:elements):new Set();
+    const released=refreshProtectedRoots(openRoots);
+    if(account)syncShadows(openRoots);
+    else if(shadowRecords.size)disconnectShadows();
     const recovered=!style.isConnected;
     if (recovered && themed) {stats.styleLost++;note('feuille de style retiree');}
     if (recovered) (document.head||document.documentElement).appendChild(style);
@@ -286,8 +376,20 @@ private val script = """
     themed = true;
     for (const e of forcedColors.keys()) if (!e.isConnected) { restoreColor(e); }
     for (const e of forcedSurfaces.keys()) if (!e.isConnected) { restoreSurface(e); }
-    const all = (first || !elements ? Array.from(document.querySelectorAll('body *')) : Array.from(new Set([...elements,...released])))
-      .filter(e=>e.isConnected && !protectedElement(e) && !e.closest(media) && e!==document.body && e!==document.documentElement);
+    const candidates=first||!elements?Array.from(document.querySelectorAll('body *')):Array.from(new Set([...elements,...released]));
+    // Include internals of every newly discovered component and of the
+    // shadow roots touched by this scan; not the unrelated browsing page.
+    if(account) {
+      const touched=new Set(candidates), touchedRoots=new Set(candidates.map(e=>e.getRootNode()));
+      for(const root of openRoots) {
+        if(protectedElement(root.host))continue;
+        if(first||!elements||touched.has(root.host)||touchedRoots.has(root)) {
+          for(const e of root.querySelectorAll('*')){candidates.push(e);touched.add(e);}
+        }
+      }
+    }
+    const all=Array.from(new Set(candidates)).filter(e=>e.isConnected && !protectedElement(e) &&
+      !(account?composedMedia(e):e.closest(media)) && e!==document.body && e!==document.documentElement);
     // Keep saturated colors (brand header, prices, promotional artwork).
     const viewport = window.innerWidth;
     for (const e of all) {
@@ -331,12 +433,12 @@ private val script = """
       let bg=null;
       if (s.backgroundImage==='none') {
         if (c && c[3]>=.98) bg=c.slice(0,3);
-        else { const parent=bgOf(e.parentElement); if (parent) bg=c?composite(c,parent):parent; }
+        else { const parent=bgOf(account?composedParent(e):e.parentElement); if (parent) bg=c?composite(c,parent):parent; }
       } else if (account && c && c[3]>=.98 && !mediaWrapper(e)) {
         // Decorative card art must not make its declared surface unknowable.
         bg=c.slice(0,3);
       } else if (e.closest(control)) {
-        const parent=bgOf(e.parentElement);
+        const parent=bgOf(account?composedParent(e):e.parentElement);
         if (parent) bg=c?composite(c,parent):parent;
       }
       backgrounds.set(e,bg);
@@ -390,7 +492,7 @@ private val script = """
       }
       const interactive=e.closest(labelControl);
       let alpha=fg[3]; const faded=[];
-      for(let n=e;n && n!==document.body;n=n.parentElement) {
+      for(let n=e;n && n!==document.body;n=account?composedParent(n):n.parentElement) {
         const opacity=Number(getComputedStyle(n).opacity);
         if (Number.isFinite(opacity) && opacity<.98) {
           alpha*=opacity;
@@ -453,7 +555,7 @@ private val script = """
   }
   function inspectAt(x,y,target) {
     if(blocked() || !inspectable(target)) return ['Zone protegee ou indisponible'];
-    const out=['V0.13 CSS | scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON'),
+    const out=['V0.14 CSS | scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
       'Theme actif: '+(themed?'OUI':'NON')+' | marqueur compte: '+(document.documentElement.hasAttribute('data-nico-account')?'OUI':'NON')];
     const seen=new Set();
     function add(e,label) {
@@ -461,15 +563,21 @@ private val script = """
       seen.add(e);
       const r=e.getBoundingClientRect();
       const flags=[e.matches(control+',a,li')?'controle':'',e.matches(':active')?'active':'',e.matches(':hover')?'hover':'',e.matches(':focus')?'focus':'',e.matches('[aria-selected="true"],[aria-current="true"],[aria-pressed="true"]')?'selected':''].filter(Boolean).join(' ');
-      out.push(label+' '+e.tagName+' '+Math.round(r.width)+'x'+Math.round(r.height)+(flags?' '+flags:''));
+      out.push(label+' '+e.tagName+' '+Math.round(r.width)+'x'+Math.round(r.height)+(flags?' '+flags:'')+(e.shadowRoot?' [shadow ouvert]':'')+(e.getRootNode()?.host?' [interne]':''));
       out.push(diagnosticLayer(e,''));
       for(const pseudo of ['::before','::after']) {
         const layer=diagnosticLayer(e,pseudo);
         if(layer)out.push(layer);
       }
     }
-    for(let n=target,depth=0;n && depth<6;n=n.parentElement,depth++) add(n,'N'+depth);
-    for(const n of document.elementsFromPoint(x,y).slice(0,6)) add(n,'Couche');
+    for(let n=target,depth=0;n && depth<8;n=composedParent(n),depth++) add(n,'N'+depth);
+    for(const n of document.elementsFromPoint(x,y).slice(0,6))add(n,'Couche');
+    for(const root of shadowRecords.keys()) {
+      if(protectedElement(root.host))continue;
+      const r=root.host.getBoundingClientRect();
+      if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom&&typeof root.elementsFromPoint==='function')
+        for(const n of root.elementsFromPoint(x,y).slice(0,4))add(n,'Shadow');
+    }
     return out;
   }
   function diagnostic() {
@@ -488,8 +596,8 @@ private val script = """
     }
     function showCounters() {
       const paints=performance.getEntriesByType('paint').map(x=>x.name+': '+Math.round(x.startTime)+'ms');
-      panel.textContent=['V0.13 / injection '+began+'ms',...paints,
-        'Scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON'),
+      panel.textContent=['V0.14 / injection '+began+'ms',...paints,
+        'Scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
         'Suspensions: '+stats.suspensions,'Formulaires caches: '+stats.hidden,'Champs visibles isoles: '+stats.isolated,
         'CSS retire/desactive: '+stats.styleLost,'Fond clair detecte: '+stats.white,
         'Recherche claire detectee: '+stats.searchWhite,
@@ -531,7 +639,7 @@ private val script = """
       window.addEventListener('pointerdown',event=>{
         if(!eligible(event))return;
         event.stopImmediatePropagation();
-        point={x:event.clientX,y:event.clientY,e:event.target};
+        point={x:event.clientX,y:event.clientY,e:event.composedPath()[0]||event.target};
         down=inspectAt(point.x,point.y,point.e);
       },opts);
       window.addEventListener('pointerup',event=>{
@@ -542,7 +650,7 @@ private val script = """
       window.addEventListener('click',event=>{
         if(!eligible(event))return;
         event.preventDefault();event.stopImmediatePropagation();
-        point={x:event.clientX,y:event.clientY,e:event.target};
+        point={x:event.clientX,y:event.clientY,e:event.composedPath()[0]||event.target};
         finish();
       },opts);
       timer=setTimeout(()=>{disarm();if(host.isConnected)showCounters();},20000);
@@ -621,7 +729,7 @@ private val script = """
   function refreshInteraction(event) {
     if (!accountPage(location.hostname,location.pathname) || blocked() || !(event.target instanceof Element) || protectedElement(event.target)) return;
     const touched=new Set();
-    for(let n=event.target, depth=0;n && n!==document.body && depth<6;n=n.parentElement,depth++) {
+    for(let n=event.composedPath()[0]||event.target, depth=0;n instanceof Element && n!==document.body && depth<6;n=composedParent(n),depth++) {
       if(n===document.documentElement) break;
       touched.add(n);
       if(n.matches('a,button,li,[role="button"],[role="menuitem"],[role="tab"]'))
@@ -631,12 +739,19 @@ private val script = """
   }
   for(const name of ['pointerdown','pointerup','pointercancel','pointerover','focusin','focusout'])
     document.addEventListener(name,refreshInteraction,true);
-  let path=location.href;
+  let path=location.href,lastShadowScan=0;
   // Restore the stylesheet on route changes or if a site renderer replaces it.
   setInterval(()=>{
     const reason=blockReason();
     if(location.href!==path || (!reason && (!style.isConnected || !themed)) || (reason && themed)) {
       path=location.href;update();diagnostic();
+    }
+    // A custom element can attach its shadow root on upgrade without
+    // changing the light DOM. Discover those late roots at a low rate.
+    if(!reason && themed && accountPage(location.hostname,location.pathname) && performance.now()-lastShadowScan>1200) {
+      lastShadowScan=performance.now();
+      const roots=discoverOpenRoots();
+      if(roots.size!==shadowRecords.size||Array.from(roots).some(root=>!shadowRecords.has(root)))update();
     }
     guard();
   },160);
@@ -648,8 +763,8 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
-    name = "Cdiscount AMOLED v0.13 (experimental)",
-    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation and improves customer account contrasts. Local CSS inspector for troubleshooting. v0.13.",
+    name = "Cdiscount AMOLED v0.14 (experimental)",
+    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation and improves customer account contrasts. Themes open customer-account Shadow DOM components; local CSS inspector retained. v0.14.",
     default = false
 ) {
     compatibleWith(target)
