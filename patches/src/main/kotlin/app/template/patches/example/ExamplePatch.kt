@@ -16,29 +16,41 @@ private val script = """
 (function () {
   'use strict';
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV03) return;
-  window.__nicoAmoledV03 = true;
+  if (window.__nicoAmoledV04) return;
+  window.__nicoAmoledV04 = true;
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v03';
+  style.id = 'nico-amoled-v04';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
-    'html body [data-nico-bg="base"]{background-color:#000!important}',
-    'html body [data-nico-bg="card"]{background-color:#121212!important}',
+    'html body [data-nico-bg="base"]{background-color:#000!important;transition:none!important}',
+    'html body [data-nico-bg="card"]{background-color:#121212!important;transition:none!important}',
+    'html body [data-nico-flat]{background-image:none!important}',
+    'html body [data-nico-fg]{-webkit-text-fill-color:currentColor!important;transition:none!important}',
+    'html body [data-nico-opacity]{opacity:1!important}',
     'html body [data-nico-fg="light"]{color:#f2f2f2!important}',
     'html body [data-nico-border]{border-color:#303030!important}',
     'html body input[data-nico-search]{background:#121212!important;color:#fff!important;caret-color:#fff!important}',
     'html body input[data-nico-search]::placeholder{color:#bdbdbd!important;opacity:1}',
     'html body [data-nico-fg="green"]{color:#69d998!important}',
     'html body [data-nico-fg="red"]{color:#ff7097!important}',
-    'html body [data-nico-fg="blue"]{color:#9797ff!important}'
+    'html body [data-nico-fg="blue"]{color:#b0b0ff!important}'
   ].join('\n');
 
   const skip = /(?:login|signin|sign-in|connexion|auth|checkout|payment|paiement|panier|cart|commande|order|account|compte|captcha)/i;
   const media = 'img,picture,svg,video,canvas,iframe,object,embed,script,style,[contenteditable=true]';
-  const rgb = s => {
-    const m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
-    if (!m || (m[4] && Number(m[4]) < .98)) return null;
-    return [Number(m[1]), Number(m[2]), Number(m[3])];
+  const rgba = s => {
+    const m = (s || '').match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%)?)?\s*\)$/i);
+    if (!m) return null;
+    return [Number(m[1]), Number(m[2]), Number(m[3]),m[4]===undefined?1:Number(m[4])/(m[5]?100:1)];
+  };
+  const rgb = s => { const c=rgba(s);return c&&c[3]>=.98?c.slice(0,3):null; };
+  const composite = (c,b) => c.slice(0,3).map((v,i)=>Math.round(v*c[3]+b[i]*(1-c[3])));
+  const neutralGradient = s => {
+    if (!/^(?:repeating-)?(?:linear|radial)-gradient\(/.test(s)) return false;
+    const stops=s.match(/rgba?\([^)]*\)/g);
+    return !!stops && stops.length>=2 && stops.every(x=>{
+      const c=rgba(x); return c && c[3]>.95 && neutral(c.slice(0,3));
+    });
   };
   const neutral = c => c && Math.max(...c) - Math.min(...c) <= 35;
   const luminance = c => c.map(v => { const x=v/255; return x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4); }).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
@@ -46,8 +58,8 @@ private val script = """
   const mediaWrapper = e => e.children.length > 0 && Array.from(e.children).every(x=>x.matches('img,picture,svg,video,canvas'));
   const cleanup = () => {
     style.remove();
-    document.querySelectorAll('[data-nico-bg],[data-nico-fg],[data-nico-border],[data-nico-search]').forEach(e=>{
-      ['data-nico-bg','data-nico-fg','data-nico-border','data-nico-search'].forEach(k=>e.removeAttribute(k));
+    document.querySelectorAll('[data-nico-bg],[data-nico-fg],[data-nico-border],[data-nico-search],[data-nico-flat],[data-nico-opacity]').forEach(e=>{
+      ['data-nico-bg','data-nico-fg','data-nico-border','data-nico-search','data-nico-flat','data-nico-opacity'].forEach(k=>e.removeAttribute(k));
     });
   };
   function blocked() {
@@ -74,39 +86,59 @@ private val script = """
       }
       const s = getComputedStyle(e);
       const bg = rgb(s.backgroundColor);
-      if (neutral(bg) && s.backgroundImage==='none' && !mediaWrapper(e) && !e.hasAttribute('data-nico-bg') && !e.matches('input,textarea,select')) {
+      const flat = neutralGradient(s.backgroundImage);
+      if ((neutral(bg) && s.backgroundImage==='none' || flat) && !mediaWrapper(e) && !e.hasAttribute('data-nico-bg') && !e.matches('input,textarea,select')) {
         const fullWidth = e.clientWidth >= viewport * .88;
-        const surface = /^(MAIN|HEADER|FOOTER|NAV|SECTION)$/.test(e.tagName) || fullWidth || Math.max(...bg)<=32;
+        const surface = /^(MAIN|HEADER|FOOTER|NAV|SECTION)$/.test(e.tagName) || fullWidth || (bg && Math.max(...bg)<=32);
         e.setAttribute('data-nico-bg',surface?'base':'card');
+        if (flat) e.setAttribute('data-nico-flat','');
       }
       const border = rgb(s.borderTopColor);
       if (neutral(border) && Math.min(...border)>100 && parseFloat(s.borderTopWidth)>0 && !e.hasAttribute('data-nico-border')) e.setAttribute('data-nico-border','');
     }
-    // Compute the actual background after recoloring, walking through transparent ancestors.
+    // Measure contrast including translucent backgrounds and opacity on
+    // controls/labels, and preserve saturated promotional surfaces.
     const backgrounds = new WeakMap();
     function bgOf(e) {
       if (!e) return [0,0,0];
       if (backgrounds.has(e)) return backgrounds.get(e);
-      const s=getComputedStyle(e), c=rgb(s.backgroundColor);
-      const bg=c || (s.backgroundImage==='none' || e.closest(control) ? bgOf(e.parentElement) : null);
+      const s=getComputedStyle(e), c=rgba(s.backgroundColor);
+      let bg=null;
+      if (s.backgroundImage==='none') {
+        if (c && c[3]>=.98) bg=c.slice(0,3);
+        else { const parent=bgOf(e.parentElement); if (parent) bg=c?composite(c,parent):parent; }
+      } else if (e.closest(control)) {
+        const parent=bgOf(e.parentElement);
+        if (parent) bg=c?composite(c,parent):parent;
+      }
       backgrounds.set(e,bg);
       return bg;
     }
+    const labelControl = control+',a,label,[role="link"],[role="menuitem"],[role="checkbox"]';
     for (const e of all) {
-      if (e.hasAttribute('data-nico-fg') || e.matches('input,textarea,select')) continue;
-      if (e.closest('[disabled],[aria-disabled="true"]')) continue;
+      if (e.matches('input,textarea,select') || e.closest('[disabled],[aria-disabled="true"]')) continue;
+      const leaf=Array.from(e.childNodes).some(n=>n.nodeType===3 && n.textContent.trim());
+      if (!leaf) continue;
       const s=getComputedStyle(e), bg=bgOf(e);
-      const alphaMatch=s.color.match(/^rgba\([^)]*,\s*([\d.]+)\)$/i);
-      const fg=rgb(alphaMatch?s.color.replace(/,\s*[\d.]+\)$/,', 1)'):s.color);
-      if (!fg || !bg || !neutral(bg) || luminance(bg)>.16) continue;
-      const alpha=alphaMatch?Number(alphaMatch[1]):1;
-      const visible=fg.map((v,i)=>Math.round(v*alpha+bg[i]*(1-alpha)));
-      if (contrast(visible,bg)>=4.5) continue;
+      const fg=rgba(s.webkitTextFillColor)||rgba(s.color);
+      if (!fg || !bg || !neutral(bg) || luminance(bg)>.20) continue;
+      const interactive=e.closest(labelControl);
+      let alpha=fg[3]; const faded=[];
+      for(let n=e;n && n!==document.body;n=n.parentElement) {
+        const opacity=Number(getComputedStyle(n).opacity);
+        if (Number.isFinite(opacity) && opacity<.98) {
+          alpha*=opacity;
+          if (interactive && opacity>=.35 && (n===interactive || interactive.contains(n))) faded.push(n);
+        }
+      }
+      const visible=composite(fg.slice(0,3).concat(alpha),bg);
+      if (alpha<.15 || contrast(visible,bg)>=4.5) continue;
+      if (interactive) faded.forEach(n=>n.setAttribute('data-nico-opacity',''));
       let kind='light';
-      if (!neutral(fg) && fg[1]>fg[0]*1.18 && fg[1]>fg[2]*1.10) kind='green';
-      else if (!neutral(fg) && fg[0]>fg[1]*1.18 && fg[0]>fg[2]*.94) kind='red';
-      else if (!neutral(fg) && fg[2]>fg[1]*1.15 && fg[2]>fg[0]*1.15) kind='blue';
-      e.setAttribute('data-nico-fg',kind);
+      if (!neutral(fg.slice(0,3)) && fg[1]>fg[0]*1.18 && fg[1]>fg[2]*1.10) kind='green';
+      else if (!neutral(fg.slice(0,3)) && fg[0]>fg[1]*1.18 && fg[0]>fg[2]*.94) kind='red';
+      else if (!neutral(fg.slice(0,3)) && fg[2]>fg[1]*1.15 && fg[2]>fg[0]*1.15) kind='blue';
+      if (!e.hasAttribute('data-nico-fg')) e.setAttribute('data-nico-fg',kind);
     }
   }
   update();
@@ -115,6 +147,7 @@ private val script = """
     for (const r of records) {
       if (r.type==='attributes' && r.target instanceof Element) {
         changed.add(r.target);
+        r.target.querySelectorAll('*').forEach(e=>changed.add(e));
       } else {
         for (const node of r.addedNodes) {
           if (!(node instanceof Element) || node===style) continue;
@@ -126,7 +159,7 @@ private val script = """
     // Never strip dark attributes on scroll/class changes. Apply new tiles
     // in the same mutation callback, before the next browser paint.
     if (changed.size || blocked() || !themed) update(changed);
-  }).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','type']});
+  }).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','type','aria-selected','aria-pressed','aria-disabled','disabled','hidden']});
   let path=location.href;
   setInterval(()=>{if(location.href!==path){path=location.href;update();}},250);
 })();
@@ -136,8 +169,8 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
-    name = "Cdiscount AMOLED (experimental)",
-    description = "Use the existing WebView fallback and darken browsing pages. Stable theme on scrolling, black WebView backing and generic low-contrast controls; preserves brand colors. v0.3.",
+    name = "Cdiscount AMOLED v0.4 (experimental)",
+    description = "Use the existing WebView fallback and darken browsing pages. Early black WebView backing, dynamic contrast, neutral-gradient treatment and reduced background transitions; preserves brand colors. v0.4.",
     default = false
 ) {
     compatibleWith(target)
@@ -149,7 +182,17 @@ val cdiscountAmoledPatch = patch(
         val pageFinished = mutableClassDefBy("Lcdiscount/mobile/boottracking/BootTrackingWebViewClient;").methods.single {
             it.name == "onPageFinished" && it.returnType == "V" && it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/webkit/WebView;", "Ljava/lang/String;")
         }
+        val pageStarted = mutableClassDefBy("Lcdiscount/mobile/boottracking/BootTrackingWebViewClient;").methods.single {
+            it.name == "onPageStarted" && it.returnType == "V" && it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/webkit/WebView;", "Ljava/lang/String;", "Landroid/graphics/Bitmap;")
+        }
         fallback.returnEarly(true)
+        pageStarted.addInstructions(0, """
+            if-eqz p1, :done
+            const t0, -0x1000000
+            invoke-virtual {p1, t0}, Landroid/webkit/WebView;->setBackgroundColor(I)V
+            :done
+            nop
+        """.trimIndent())
         // The app already owns this WebViewClient. Preserve its original callbacks and routing.
         pageFinished.addInstructions(0, """
             if-eqz p1, :done
