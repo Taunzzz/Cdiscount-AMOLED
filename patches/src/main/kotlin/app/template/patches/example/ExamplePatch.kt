@@ -20,14 +20,14 @@ private val script = """
   'use strict';
   if (window.top !== window) return;
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV17) return;
-  window.__nicoAmoledV17 = true;
+  if (window.__nicoAmoledV18) return;
+  window.__nicoAmoledV18 = true;
   const began=Math.round(performance.now());
   const stats={suspensions:0,hidden:0,isolated:0,styleLost:0,white:0,searchWhite:0};
   const events=[];
   function note(message){events.push(Math.round(performance.now())+'ms '+message);if(events.length>12)events.shift();}
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v17';
+  style.id = 'nico-amoled-v18';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
     'html body [data-nico-bg="base"]{background-color:#000!important;transition:none!important}',
@@ -79,7 +79,7 @@ private val script = """
     if (orderHost && /^\/(?:basket|cart|panier)\//i.test(pathname) && /(?:delivery|shipping|livraison|address|adresse|confirmation)/i.test(pathname)) return true;
     return false;
   }
-  const media = '[data-nico-diagnostic],img,picture,svg,video,canvas,iframe,object,embed,script,style,[contenteditable=true]';
+  const media = '[data-nico-diagnostic],[data-nico-top],img,picture,svg,video,canvas,iframe,object,embed,script,style,[contenteditable=true]';
   const rgba = s => {
     const m = (s || '').match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%)?)?\s*\)$/i);
     if (!m) return null;
@@ -240,7 +240,7 @@ private val script = """
   }
   function disconnectShadows() {
     for(const [root,record] of shadowRecords) {
-      record.observer.disconnect();root.removeEventListener('load',photoLoaded,true);clearShadow(root,record);
+      record.observer.disconnect();root.removeEventListener('load',photoLoaded,true);root.removeEventListener('scroll',rememberScroller,true);clearShadow(root,record);
       root.querySelectorAll('[data-nico-private]').forEach(e=>e.removeAttribute('data-nico-private'));
       root.host.removeAttribute('data-nico-private');
     }
@@ -248,7 +248,7 @@ private val script = """
   }
   function syncShadows(roots) {
     for(const [root,record] of shadowRecords) if(!roots.has(root)||!root.host.isConnected) {
-      record.observer.disconnect();root.removeEventListener('load',photoLoaded,true);clearShadow(root,record);shadowRecords.delete(root);
+      record.observer.disconnect();root.removeEventListener('load',photoLoaded,true);root.removeEventListener('scroll',rememberScroller,true);clearShadow(root,record);shadowRecords.delete(root);
     }
     for(const root of roots) {
       let record=shadowRecords.get(root);
@@ -270,6 +270,7 @@ private val script = """
         record={sheet,observer};
         shadowRecords.set(root,record);
         root.addEventListener('load',photoLoaded,true);
+        root.addEventListener('scroll',rememberScroller,{capture:true,passive:true});
         observer.observe(root,{childList:true,subtree:true,characterData:true,attributes:true,
           attributeFilter:['class','style','type','autocomplete','role','aria-modal','aria-selected','aria-pressed','aria-current','aria-expanded','aria-disabled','disabled','hidden']});
       }
@@ -286,6 +287,7 @@ private val script = """
     style.remove();
     document.documentElement?.removeAttribute('data-nico-account');
     document.querySelector('[data-nico-diagnostic]')?.remove();
+    removeTopButton();
     document.querySelectorAll('[data-nico-private]').forEach(e=>e.removeAttribute('data-nico-private'));
     protectedRoots=[];hiddenPresent=false;visiblePresent=false;
     for (const e of Array.from(forcedColors.keys())) restoreColor(e);
@@ -617,6 +619,100 @@ private val script = """
         forceColor(e,foregrounds[e.getAttribute('data-nico-fg')]||foregrounds.light);
       }
     }
+    scheduleTop();
+  }
+
+  // A local, accessible scroll-to-top control. It does not navigate,
+  // change URL/history or read page text. Only the main vertical scroller
+  // is used; horizontal carousels and small nested lists are ignored.
+  let topHost=null, activeScroller=null, topPending=false;
+  function topThreshold(height) {
+    return Math.max(360,Math.min(600,height*.75));
+  }
+  function scrollViewportFits(w,h,vw,vh) {
+    return w>=vw*.65&&h>=vh*.45;
+  }
+  function mainScroller(e) {
+    if(!(e instanceof Element)||!e.isConnected||protectedElement(e)||composedMedia(e))return false;
+    for(let n=e;n instanceof Element;n=composedParent(n)) {
+      if(n.matches('dialog,[role="dialog"],[aria-modal="true"],form,[data-nico-private]'))return false;
+    }
+    const rect=e.getBoundingClientRect();
+    const cs=getComputedStyle(e);
+    return /^(auto|scroll|overlay)$/.test(cs.overflowY)&&
+      e.scrollHeight-e.clientHeight>=topThreshold(window.innerHeight)&&
+      scrollViewportFits(rect.width,rect.height,window.innerWidth,window.innerHeight);
+  }
+  function chooseTopScroller(primary,active,threshold,activeEligible) {
+    if(activeEligible&&active&&active!==primary&&active.scrollTop>=threshold)return active;
+    if(primary&&primary.scrollTop>=threshold)return primary;
+    return null;
+  }
+  function scrollDestination() {
+    const primary=document.scrollingElement||document.documentElement;
+    return chooseTopScroller(primary,activeScroller,topThreshold(window.innerHeight),mainScroller(activeScroller));
+  }
+  function rememberScroller(event) {
+    const e=event.target;
+    if(e===document||e===window||e===document.scrollingElement)activeScroller=null;
+    else if(mainScroller(e))activeScroller=e;
+    scheduleTop();
+  }
+  function removeTopButton() {
+    if(topHost)topHost.remove();
+    topHost=null;activeScroller=null;
+  }
+  function topBlocked() {
+    if(!themed||blocked()||document.hidden||visiblePresent||!document.body)return true;
+    const active=document.activeElement;
+    if(active?.matches('input,textarea,select,[contenteditable=true]'))return true;
+    const inspector=document.querySelector('[data-nico-diagnostic]')?.shadowRoot?.querySelector('#inspect');
+    if(inspector&&!inspector.hidden)return true;
+    // Do not float over an active dialog, including non-payment dialogs.
+    return Array.from(document.querySelectorAll('dialog[open],[aria-modal="true"]')).some(e=>{
+      const r=e.getBoundingClientRect(),s=getComputedStyle(e);
+      return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&Number(s.opacity)>0;
+    });
+  }
+  function ensureTopButton() {
+    if(topHost?.isConnected)return topHost.shadowRoot.querySelector('button');
+    const host=document.createElement('div');
+    host.setAttribute('data-nico-top','');
+    host.style.cssText='all:initial!important;position:fixed!important;right:14px!important;bottom:calc(132px + env(safe-area-inset-bottom, 0px))!important;z-index:2147483600!important;pointer-events:none!important;';
+    const shadow=host.attachShadow({mode:'open'});
+    shadow.innerHTML='<style>button{box-sizing:border-box;pointer-events:auto;display:grid;place-items:center;width:48px;height:48px;padding:0;border:1px solid #827dff;border-radius:50%;background:#3831f5;color:#fff;box-shadow:0 3px 12px #0008;font:700 28px/1 system-ui,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}button:active{background:#2821bc}button:focus-visible{outline:2px solid #fff;outline-offset:3px}button[hidden]{display:none!important}</style><button type="button" aria-label="Retour en haut" title="Retour en haut" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>';
+    const button=shadow.querySelector('button');
+    button.addEventListener('click',event=>{
+      event.stopPropagation();
+      if(topBlocked())return;
+      const target=scrollDestination();
+      if(!target)return;
+      const behavior=window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
+      try {
+        if(target===document.scrollingElement||target===document.documentElement)
+          window.scrollTo({top:0,behavior});
+        else target.scrollTo({top:0,behavior});
+      } catch(_) {
+        target.scrollTop=0;
+      }
+      scheduleTop();
+    });
+    topHost=host;document.body.appendChild(host);
+    return button;
+  }
+  function refreshTopButton() {
+    topPending=false;
+    const show=!topBlocked()&&!!scrollDestination();
+    if(!show) {
+      const button=topHost?.shadowRoot?.querySelector('button');
+      if(button)button.hidden=true;
+      return;
+    }
+    ensureTopButton().hidden=false;
+  }
+  function scheduleTop() {
+    if(topPending)return;
+    topPending=true;requestAnimationFrame(refreshTopButton);
   }
 
   // Local, opt-in CSS inspector. Never read page text, class/ID or input values.
@@ -653,11 +749,11 @@ private val script = """
   }
   function inspectable(e) {
     return e instanceof Element && e.isConnected && !protectedElement(e) &&
-      !e.closest('[data-nico-diagnostic],input,textarea,select,[contenteditable=true]');
+      !e.closest('[data-nico-diagnostic],[data-nico-top],input,textarea,select,[contenteditable=true]');
   }
   function inspectAt(x,y,target) {
     if(blocked() || !inspectable(target)) return ['Zone protegee ou indisponible'];
-    const out=['V0.17 CSS | scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
+    const out=['V0.18 CSS | scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
       'Theme actif: '+(themed?'OUI':'NON')+' | marqueur compte: '+(document.documentElement.hasAttribute('data-nico-account')?'OUI':'NON')];
     const seen=new Set();
     function add(e,label) {
@@ -698,7 +794,7 @@ private val script = """
     }
     function showCounters() {
       const paints=performance.getEntriesByType('paint').map(x=>x.name+': '+Math.round(x.startTime)+'ms');
-      panel.textContent=['V0.17 / injection '+began+'ms',...paints,
+      panel.textContent=['V0.18 / injection '+began+'ms',...paints,
         'Scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
         'Suspensions: '+stats.suspensions,'Formulaires caches: '+stats.hidden,'Champs visibles isoles: '+stats.isolated,
         'CSS retire/desactive: '+stats.styleLost,'Fond clair detecte: '+stats.white,
@@ -778,6 +874,11 @@ private val script = """
   }
   update();
   diagnostic();
+  document.addEventListener('scroll',rememberScroller,{capture:true,passive:true});
+  window.addEventListener('scroll',rememberScroller,{passive:true});
+  window.addEventListener('resize',scheduleTop,{passive:true});
+  for(const name of ['focusin','focusout','click','visibilitychange'])
+    document.addEventListener(name,scheduleTop,true);
   // Stylesheets may finish loading after the first DOM scan.
   document.addEventListener('load',event=>{
     if(event.target instanceof Element && event.target.matches('link[rel="stylesheet"]')) update();
@@ -856,7 +957,8 @@ private val script = """
   setInterval(()=>{
     const reason=blockReason();
     if(location.href!==path || (!reason && (!style.isConnected || !themed)) || (reason && themed)) {
-      path=location.href;update();diagnostic();
+      if(location.href!==path){activeScroller=null;removeTopButton();}
+      path=location.href;update();diagnostic();scheduleTop();
     }
     // A custom element can attach its shadow root on upgrade without
     // changing the light DOM. Discover those late roots at a low rate.
@@ -867,7 +969,7 @@ private val script = """
     }
     guard();
   },160);
-  window.addEventListener('pageshow',()=>update());
+  window.addEventListener('pageshow',()=>{activeScroller=null;update();scheduleTop();});
 })();
 """.trimIndent()
 
@@ -875,8 +977,8 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
-    name = "Cdiscount AMOLED v0.17 (experimental)",
-    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation and improves customer account contrasts. Themes open customer-account Shadow DOM components; dark focus states for customer-account links; rounded product photos and promotional image backgrounds; local CSS inspector retained. v0.17.",
+    name = "Cdiscount AMOLED v0.18 (experimental)",
+    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation and improves customer account contrasts. Themes open customer-account Shadow DOM components; dark focus states for customer-account links; rounded product photos and promotional image backgrounds; floating scroll-to-top button; local CSS inspector retained. v0.18.",
     default = false
 ) {
     compatibleWith(target)
