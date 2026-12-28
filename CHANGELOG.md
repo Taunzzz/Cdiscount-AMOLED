@@ -1,3 +1,9 @@
+## [1.0.0-dev.12](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.11...v1.0.0-dev.12) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* darken customer account cards and touch highlights ([7434257](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/7434257e47bc9c3d5c88d9edf96eb3ecded9ab6f))
+
 ## [1.0.0-dev.11](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.10...v1.0.0-dev.11) (2026-12-28)
 
 ### 🐛 Bug Fixes
