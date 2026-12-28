@@ -1,10 +1,10 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.0.0-dev.5",
+  "version": "1.0.0-dev.6",
   "patches": [
     {
-      "name": "Cdiscount AMOLED v0.5 (diagnostic)",
-      "description": "Use the existing WebView fallback and darken browsing pages. Early document-start theme with local visual diagnostics. v0.5.",
+      "name": "Cdiscount AMOLED v0.6 (experimental)",
+      "description": "Use the existing WebView fallback and darken browsing pages. Early document-start theme and verified dynamic pill contrast fix. No diagnostic overlay. v0.6.",
       "default": false,
       "category": null,
       "compatiblePackages": [

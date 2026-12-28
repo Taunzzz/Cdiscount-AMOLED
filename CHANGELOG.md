@@ -1,3 +1,9 @@
+## [1.0.0-dev.6](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.5...v1.0.0-dev.6) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* override verified pill text contrast and handle late style updates ([a21f5d6](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/a21f5d6ac9600c459ec489c8af7943a4c877b70b))
+
 ## [1.0.0-dev.5](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.4...v1.0.0-dev.5) (2026-12-28)
 
 ### 🐛 Bug Fixes
