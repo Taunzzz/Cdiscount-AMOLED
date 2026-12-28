@@ -20,14 +20,14 @@ private val script = """
   'use strict';
   if (window.top !== window) return;
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV08) return;
-  window.__nicoAmoledV08 = true;
+  if (window.__nicoAmoledV09) return;
+  window.__nicoAmoledV09 = true;
   const began=Math.round(performance.now());
-  const stats={suspensions:0,hidden:0,styleLost:0,white:0,searchWhite:0};
+  const stats={suspensions:0,hidden:0,isolated:0,styleLost:0,white:0,searchWhite:0};
   const events=[];
   function note(message){events.push(Math.round(performance.now())+'ms '+message);if(events.length>12)events.shift();}
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v08';
+  style.id = 'nico-amoled-v09';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
     'html body [data-nico-bg="base"]{background-color:#000!important;transition:none!important}',
@@ -41,7 +41,8 @@ private val script = """
     'html body input[data-nico-search]::placeholder{color:#bdbdbd!important;opacity:1}',
     'html body [data-nico-fg="green"]{color:#69d998!important}',
     'html body [data-nico-fg="red"]{color:#ff7097!important}',
-    'html body [data-nico-fg="blue"]{color:#b0b0ff!important}'
+    'html body [data-nico-fg="blue"]{color:#b0b0ff!important}',
+    ':where([data-nico-private]){color-scheme:light;color:CanvasText}'
   ].join('\n');
   const expectedCSS=style.textContent;
 
@@ -141,6 +142,8 @@ private val script = """
   const cleanup = () => {
     style.remove();
     document.querySelector('[data-nico-diagnostic]')?.remove();
+    document.querySelectorAll('[data-nico-private]').forEach(e=>e.removeAttribute('data-nico-private'));
+    protectedRoots=[];hiddenPresent=false;visiblePresent=false;
     for (const e of Array.from(forcedColors.keys())) restoreColor(e);
     for (const e of Array.from(forcedSurfaces.keys())) restoreSurface(e);
     document.querySelectorAll('[data-nico-bg],[data-nico-fg],[data-nico-border],[data-nico-search],[data-nico-flat],[data-nico-opacity]').forEach(e=>{
@@ -148,7 +151,7 @@ private val script = """
     });
   };
   const privateInputs='input[type="password"],input[autocomplete*="password"],input[autocomplete^="cc-"]';
-  let protectedRoots=[], hiddenPresent=false;
+  let protectedRoots=[], hiddenPresent=false, visiblePresent=false;
   function visibleField(e) {
     const rect=e.getBoundingClientRect();
     if (!rect.width || !rect.height || rect.bottom<=0 || rect.right<=0 ||
@@ -161,22 +164,37 @@ private val script = """
   }
   function blockReason() {
     if (skip.test(location.hostname+location.pathname+location.hash)) return 'route sensible';
-    for (const e of document.querySelectorAll(privateInputs)) {
-      if(visibleField(e)) return 'champ sensible visible';
-    }
+    // A product page may transiently mount a financing/login component.
+    // Isolate its subtree rather than turning off the entire page theme.
     return '';
   }
   function blocked() { return !!blockReason(); }
   function refreshProtectedRoots() {
     const fields=Array.from(document.querySelectorAll(privateInputs));
-    protectedRoots=Array.from(new Set(fields.map(e=>e.closest('form,[role="dialog"]')||e.parentElement||e)));
-    const hasHidden=fields.length>0;
-    if(hasHidden && !hiddenPresent){stats.hidden++;note('formulaire masque ignore');}
-    hiddenPresent=hasHidden;
+    const previous=protectedRoots;
+    const rootFor=e=>{
+      const root=e.closest('dialog,[role="dialog"],[aria-modal="true"]') || e.closest('form') || e.parentElement || e;
+      return root===document.body || root===document.documentElement ? e : root;
+    };
+    protectedRoots=Array.from(new Set(fields.map(rootFor)));
+    const hasVisible=fields.some(visibleField);
+    const hasHidden=fields.length>0 && !hasVisible;
+    if(hasHidden && !hiddenPresent){stats.hidden++;note('formulaire masque isole');}
+    if(hasVisible && !visiblePresent){stats.isolated++;note('champ visible isole; theme conserve');}
+    hiddenPresent=hasHidden;visiblePresent=hasVisible;
+    const released=[];
+    for(const root of previous) {
+      if (!protectedRoots.includes(root)) {
+        root.removeAttribute('data-nico-private');
+        if(root.isConnected){released.push(root,...root.querySelectorAll('*'));}
+      }
+    }
     for(const root of protectedRoots) {
+      if(!root.hasAttribute('data-nico-private')) root.setAttribute('data-nico-private','');
       clearElement(root);
       root.querySelectorAll(markedSelector).forEach(clearElement);
     }
+    return released;
   }
   function protectedElement(e) {return protectedRoots.some(root=>root===e || root.contains(e));}
   let themed = false;
@@ -191,7 +209,7 @@ private val script = """
       }
       return;
     }
-    refreshProtectedRoots();
+    const released=refreshProtectedRoots();
     const recovered=!style.isConnected;
     if (recovered && themed) {stats.styleLost++;note('feuille de style retiree');}
     if (recovered) (document.head||document.documentElement).appendChild(style);
@@ -205,7 +223,7 @@ private val script = """
     themed = true;
     for (const e of forcedColors.keys()) if (!e.isConnected) { restoreColor(e); }
     for (const e of forcedSurfaces.keys()) if (!e.isConnected) { restoreSurface(e); }
-    const all = (first || !elements ? Array.from(document.querySelectorAll('body *')) : Array.from(elements))
+    const all = (first || !elements ? Array.from(document.querySelectorAll('body *')) : Array.from(new Set([...elements,...released])))
       .filter(e=>e.isConnected && !protectedElement(e) && !e.closest(media) && e!==document.body && e!==document.documentElement);
     // Keep saturated colors (brand header, prices, promotional artwork).
     const viewport = window.innerWidth;
@@ -317,8 +335,8 @@ private val script = """
     button.addEventListener('click',()=>{
       if(!panel.hidden){panel.hidden=true;return;}
       const paints=performance.getEntriesByType('paint').map(x=>x.name+': '+Math.round(x.startTime)+'ms');
-      panel.textContent=['V0.8 / injection '+began+'ms',...paints,
-        'Suspensions: '+stats.suspensions,'Formulaires caches: '+stats.hidden,
+      panel.textContent=['V0.9 / injection '+began+'ms',...paints,
+        'Suspensions: '+stats.suspensions,'Formulaires caches: '+stats.hidden,'Champs visibles isoles: '+stats.isolated,
         'CSS retire/desactive: '+stats.styleLost,'Fond clair detecte: '+stats.white,
         'Recherche claire detectee: '+stats.searchWhite,
         'Derniers evenements:',...events].join('\n');
@@ -392,7 +410,7 @@ private val script = """
     if (rescan || !style.isConnected) update();
     else if (changed.size || blocked() || !themed) update(changed);
     diagnostic();
-  }).observe(document,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','style','type','aria-selected','aria-pressed','aria-disabled','disabled','hidden']});
+  }).observe(document,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','style','type','autocomplete','role','aria-modal','aria-selected','aria-pressed','aria-disabled','disabled','hidden']});
   let path=location.href;
   // Restore the stylesheet on route changes or if a site renderer replaces it.
   setInterval(()=>{
@@ -410,8 +428,8 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
-    name = "Cdiscount AMOLED v0.8 (diagnostic)",
-    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme, hidden form handling and local flash diagnostics. v0.8.",
+    name = "Cdiscount AMOLED v0.9 (diagnostic)",
+    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme, isolated sensitive forms and local flash diagnostics. v0.9.",
     default = false
 ) {
     compatibleWith(target)
