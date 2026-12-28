@@ -1,3 +1,9 @@
+## [1.0.0-dev.20](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.19...v1.0.0-dev.20) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* recover failed order back entry and harmonize small editorial corners ([a8e9bd6](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/a8e9bd61ce17ae30eb79a289dc9897e91aabb389))
+
 ## [1.0.0-dev.19](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.18...v1.0.0-dev.19) (2026-12-28)
 
 ### 🐛 Bug Fixes
