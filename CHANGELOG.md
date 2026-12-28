@@ -1,3 +1,9 @@
+## [1.0.0-dev.2](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.1...v1.0.0-dev.2) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* improve AMOLED contrast and preserve Cdiscount brand header ([5f86d2e](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/5f86d2e73f9925d92781d95e12f7f0f803867226))
+
 ## 1.0.0-dev.1 (2026-12-28)
 
 ### ✨ New Features

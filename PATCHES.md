@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.0.0-dev.1** (`dev`) · **1 patch** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.0.0-dev.2** (`dev`) · **1 patch** across **1 app** · back to [README](README.md)
 
 ---
 
@@ -10,6 +10,6 @@
 
 | Patch | Details |
 |---|---|
-| **Cdiscount AMOLED (experimental)** | Use the existing WebView fallback and darken browsing pages. Login and checkout remain unmodified. v0.1. |
+| **Cdiscount AMOLED (experimental)** | Use the existing WebView fallback and darken browsing pages. Improved black backgrounds, readable labels and dark search; preserves brand colors. v0.2. |
 
 ---
