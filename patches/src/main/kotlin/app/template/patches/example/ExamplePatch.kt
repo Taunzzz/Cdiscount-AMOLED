@@ -20,19 +20,22 @@ private val script = """
   'use strict';
   if (window.top !== window) return;
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV18) return;
-  window.__nicoAmoledV18 = true;
+  if (window.__nicoAmoledV19) return;
+  window.__nicoAmoledV19 = true;
   const began=Math.round(performance.now());
   const stats={suspensions:0,hidden:0,isolated:0,styleLost:0,white:0,searchWhite:0};
   const events=[];
   function note(message){events.push(Math.round(performance.now())+'ms '+message);if(events.length>12)events.shift();}
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v18';
+  style.id = 'nico-amoled-v19';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
     'html body [data-nico-bg="base"]{background-color:#000!important;transition:none!important}',
     'html body [data-nico-photo]{border-radius:12px!important}',
-    'html body [data-nico-promobg]{border-radius:12px!important}',
+    'html body [data-nico-promobg~="tl"]{border-top-left-radius:12px!important}',
+    'html body [data-nico-promobg~="tr"]{border-top-right-radius:12px!important}',
+    'html body [data-nico-promobg~="bl"]{border-bottom-left-radius:12px!important}',
+    'html body [data-nico-promobg~="br"]{border-bottom-right-radius:12px!important}',
     'html body [data-nico-bg="card"]{background-color:#121212!important;transition:none!important}',
     'html body [data-nico-bg="soft-blue"]{background-color:#1a2339!important;transition:none!important}',
     'html body [data-nico-bg="soft-warm"]{background-color:#292512!important;transition:none!important}',
@@ -407,17 +410,58 @@ private val script = """
   function promoDimensions(w,h,viewportHeight) {
     return w>=160&&h>=100&&h<=Math.max(500,viewportHeight*1.15)&&w/h>=.46&&w/h<=3.5;
   }
+  const promoCorners={tl:'border-top-left-radius',tr:'border-top-right-radius',bl:'border-bottom-left-radius',br:'border-bottom-right-radius'};
+  function promoExcluded(e) {
+    // Exclude the actual icon/logo, but an unrelated ancestor class name
+    // must not suppress a whole editorial card.
+    if(e.matches('[class*="logo" i],[id*="logo" i],[class*="avatar" i],[class*="icon" i],[class*="badge" i],[class*="pictogram" i]'))return true;
+    for(let n=e;n instanceof Element;n=composedParent(n)) {
+      if(n.matches('header,nav,footer,[role="banner"],[role="navigation"],[role="contentinfo"],form,dialog,[role="dialog"],[aria-modal="true"],[data-nico-private],[data-nico-diagnostic],[data-nico-top]'))return true;
+    }
+    return protectedElement(e);
+  }
+  function zeroCorner(value) {
+    return /^0(?:px|%)?(?: 0(?:px|%)?)?$/.test(value||'');
+  }
+  function clearPromo(e) {
+    e.removeAttribute(promoBgMarker);
+    const saved=forcedSurfaces.get(e);
+    if(!saved)return;
+    for(const prop of Object.values(promoCorners)) {
+      const old=saved[prop];
+      if(!old)continue;
+      if(e.style.getPropertyValue(prop)===old.applied&&e.style.getPropertyPriority(prop)==='important') {
+        if(old.value)e.style.setProperty(prop,old.value,old.priority);
+        else e.style.removeProperty(prop);
+      }
+      delete saved[prop];
+    }
+    if(!Object.keys(saved).length)forcedSurfaces.delete(e);
+  }
   function roundPromoBackground(e,cs) {
     const marked=e.hasAttribute(promoBgMarker);
     if(!e.matches('div,section,article,a')||!/(?:url|image-set)\(/i.test(cs.backgroundImage||'')) {
-      if(marked)e.removeAttribute(promoBgMarker);
+      if(marked)clearPromo(e);
       return;
     }
     const rect=e.getBoundingClientRect();
-    const eligible=!photoExcluded(e)&&promoDimensions(rect.width,rect.height,window.innerHeight)&&
-      (marked||squareCorners(e));
-    if(eligible&&!marked)e.setAttribute(promoBgMarker,'');
-    else if(!eligible&&marked)e.removeAttribute(promoBgMarker);
+    const eligible=!promoExcluded(e)&&!['fixed','sticky'].includes(cs.position)&&
+      promoDimensions(rect.width,rect.height,window.innerHeight);
+    if(!eligible){if(marked)clearPromo(e);return;}
+    const current=(e.getAttribute(promoBgMarker)||'').split(' ').filter(k=>Object.hasOwn(promoCorners,k));
+    for(const [key,prop] of Object.entries(promoCorners)) {
+      if(zeroCorner(cs.getPropertyValue(prop))&&!current.includes(key))current.push(key);
+    }
+    if(!current.length)return;
+    const mark=current.join(' ');
+    if(e.getAttribute(promoBgMarker)!==mark)e.setAttribute(promoBgMarker,mark);
+    // If a site-specific important rule overrides our sheet, use the same
+    // reversible inline mechanism as the existing visual corrections.
+    const resolved=getComputedStyle(e);
+    for(const key of current) {
+      const prop=promoCorners[key];
+      if(zeroCorner(resolved.getPropertyValue(prop)))forceSurfaceProperty(e,prop,'12px');
+    }
   }
   function photoLoaded(event) {
     if(themed&&!blocked()&&event.target instanceof Element&&event.target.matches('img'))roundPhoto(event.target);
@@ -745,7 +789,10 @@ private val script = """
     return (pseudo||'')+' bg '+bg+' | image '+img+
       ' | fg '+diagnosticColor(s.color)+' | fill '+diagnosticColor(s.webkitTextFillColor)+
       ' | op '+s.opacity+(shadows.length?' | ombre '+shadows.join(' / '):'')+
-      (!pseudo?' | patch '+(Object.hasOwn(surfaces,marker)?marker:'-')+'/'+(Object.hasOwn(foregrounds,fgMarker)?fgMarker:'-'):'');
+      (!pseudo?' | patch '+(Object.hasOwn(surfaces,marker)?marker:'-')+'/'+(Object.hasOwn(foregrounds,fgMarker)?fgMarker:'-')+
+        ' | rayon '+Object.values(promoCorners).map(k=>s.getPropertyValue(k)).join('/')+
+        ' | promo '+(e.getAttribute(promoBgMarker)||'-')+
+        (img!=='none'?' | exclu promo '+(promoExcluded(e)?'OUI':'NON'):''):'');
   }
   function inspectable(e) {
     return e instanceof Element && e.isConnected && !protectedElement(e) &&
@@ -753,7 +800,7 @@ private val script = """
   }
   function inspectAt(x,y,target) {
     if(blocked() || !inspectable(target)) return ['Zone protegee ou indisponible'];
-    const out=['V0.18 CSS | scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
+    const out=['V0.19 CSS | scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
       'Theme actif: '+(themed?'OUI':'NON')+' | marqueur compte: '+(document.documentElement.hasAttribute('data-nico-account')?'OUI':'NON')];
     const seen=new Set();
     function add(e,label) {
@@ -794,7 +841,7 @@ private val script = """
     }
     function showCounters() {
       const paints=performance.getEntriesByType('paint').map(x=>x.name+': '+Math.round(x.startTime)+'ms');
-      panel.textContent=['V0.18 / injection '+began+'ms',...paints,
+      panel.textContent=['V0.19 / injection '+began+'ms',...paints,
         'Scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
         'Suspensions: '+stats.suspensions,'Formulaires caches: '+stats.hidden,'Champs visibles isoles: '+stats.isolated,
         'CSS retire/desactive: '+stats.styleLost,'Fond clair detecte: '+stats.white,
@@ -977,8 +1024,8 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
-    name = "Cdiscount AMOLED v0.18 (experimental)",
-    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation and improves customer account contrasts. Themes open customer-account Shadow DOM components; dark focus states for customer-account links; rounded product photos and promotional image backgrounds; floating scroll-to-top button; local CSS inspector retained. v0.18.",
+    name = "Cdiscount AMOLED v0.19 (experimental)",
+    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation and improves customer account contrasts. Themes open customer-account Shadow DOM components; dark focus states for customer-account links; rounded product photos and promotional image backgrounds; floating scroll-to-top button; local CSS and native navigation diagnostics. v0.19.",
     default = false
 ) {
     compatibleWith(target)
@@ -993,6 +1040,12 @@ val cdiscountAmoledPatch = patch(
         }
         val pageStarted = mutableClassDefBy("Lcdiscount/mobile/boottracking/BootTrackingWebViewClient;").methods.single {
             it.name == "onPageStarted" && it.returnType == "V" && it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/webkit/WebView;", "Ljava/lang/String;", "Landroid/graphics/Bitmap;")
+        }
+        val pageError = mutableClassDefBy("Lcdiscount/mobile/boottracking/BootTrackingWebViewClient;").methods.single {
+            it.name == "onReceivedError" && it.returnType == "V" && it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/webkit/WebView;", "Landroid/webkit/WebResourceRequest;", "Landroid/webkit/WebResourceError;")
+        }
+        val httpError = mutableClassDefBy("Lcdiscount/mobile/boottracking/BootTrackingWebViewClient;").methods.single {
+            it.name == "onReceivedHttpError" && it.returnType == "V" && it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/webkit/WebView;", "Landroid/webkit/WebResourceRequest;", "Landroid/webkit/WebResourceResponse;")
         }
         val webViewFactory = mutableClassDefBy("Lcom/google/androidbrowserhelper/trusted/WebViewFallbackActivity;").methods.single {
             it.name == "onCreate" && it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/os/Bundle;")
@@ -1010,8 +1063,16 @@ val cdiscountAmoledPatch = patch(
             invoke-static {p0, v$webViewRegister}, Lnico/amoled/DocumentStart;->installBackNavigation(Landroid/app/Activity;Landroid/webkit/WebView;)V
         """.trimIndent())
         fallback.returnEarly(true)
+        pageError.addInstructions(0, """
+            invoke-static {p1, p2, p3}, Lnico/amoled/DocumentStart;->traceError(Landroid/webkit/WebView;Landroid/webkit/WebResourceRequest;Landroid/webkit/WebResourceError;)V
+        """.trimIndent())
+        httpError.addInstructions(0, """
+            invoke-static {p1, p2, p3}, Lnico/amoled/DocumentStart;->traceHttpError(Landroid/webkit/WebView;Landroid/webkit/WebResourceRequest;Landroid/webkit/WebResourceResponse;)V
+        """.trimIndent())
         pageStarted.addInstructions(0, """
             if-eqz p1, :done
+            const/4 t0, 0x0
+            invoke-static {p1, p2, t0}, Lnico/amoled/DocumentStart;->tracePage(Landroid/webkit/WebView;Ljava/lang/String;Z)V
             const t0, -0x1000000
             invoke-virtual {p1, t0}, Landroid/webkit/WebView;->setBackgroundColor(I)V
             :done
@@ -1020,6 +1081,8 @@ val cdiscountAmoledPatch = patch(
         // The app already owns this WebViewClient. Preserve its original callbacks and routing.
         pageFinished.addInstructions(0, """
             if-eqz p1, :done
+            const/4 t0, 0x1
+            invoke-static {p1, p2, t0}, Lnico/amoled/DocumentStart;->tracePage(Landroid/webkit/WebView;Ljava/lang/String;Z)V
             const t0, -0x1000000
             invoke-virtual {p1, t0}, Landroid/webkit/WebView;->setBackgroundColor(I)V
             const-string t0, ${smaliString(script)}
