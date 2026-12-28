@@ -20,10 +20,14 @@ private val script = """
   'use strict';
   if (window.top !== window) return;
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV07) return;
-  window.__nicoAmoledV07 = true;
+  if (window.__nicoAmoledV08) return;
+  window.__nicoAmoledV08 = true;
+  const began=Math.round(performance.now());
+  const stats={suspensions:0,hidden:0,styleLost:0,white:0,searchWhite:0};
+  const events=[];
+  function note(message){events.push(Math.round(performance.now())+'ms '+message);if(events.length>12)events.shift();}
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v07';
+  style.id = 'nico-amoled-v08';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
     'html body [data-nico-bg="base"]{background-color:#000!important;transition:none!important}',
@@ -39,9 +43,10 @@ private val script = """
     'html body [data-nico-fg="red"]{color:#ff7097!important}',
     'html body [data-nico-fg="blue"]{color:#b0b0ff!important}'
   ].join('\n');
+  const expectedCSS=style.textContent;
 
   const skip = /(?:login|signin|sign-in|connexion|auth|checkout|payment|paiement|panier|cart|commande|order|account|compte|captcha)/i;
-  const media = 'img,picture,svg,video,canvas,iframe,object,embed,script,style,[contenteditable=true]';
+  const media = '[data-nico-diagnostic],img,picture,svg,video,canvas,iframe,object,embed,script,style,[contenteditable=true]';
   const rgba = s => {
     const m = (s || '').match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%)?)?\s*\)$/i);
     if (!m) return null;
@@ -127,27 +132,71 @@ private val script = """
     }
     forcedColors.delete(e);
   }
+  const markers=['data-nico-bg','data-nico-fg','data-nico-border','data-nico-search','data-nico-flat','data-nico-opacity'];
+  const markedSelector=markers.map(k=>'['+k+']').join(',');
+  function clearElement(e) {
+    restoreColor(e);restoreSurface(e);
+    markers.forEach(k=>e.removeAttribute(k));
+  }
   const cleanup = () => {
     style.remove();
+    document.querySelector('[data-nico-diagnostic]')?.remove();
     for (const e of Array.from(forcedColors.keys())) restoreColor(e);
     for (const e of Array.from(forcedSurfaces.keys())) restoreSurface(e);
     document.querySelectorAll('[data-nico-bg],[data-nico-fg],[data-nico-border],[data-nico-search],[data-nico-flat],[data-nico-opacity]').forEach(e=>{
       ['data-nico-bg','data-nico-fg','data-nico-border','data-nico-search','data-nico-flat','data-nico-opacity'].forEach(k=>e.removeAttribute(k));
     });
   };
-  function blocked() {
-    return skip.test(location.hostname+location.pathname+location.hash) || document.querySelector('input[type="password"]');
+  const privateInputs='input[type="password"],input[autocomplete*="password"],input[autocomplete^="cc-"]';
+  let protectedRoots=[], hiddenPresent=false;
+  function visibleField(e) {
+    const rect=e.getBoundingClientRect();
+    if (!rect.width || !rect.height || rect.bottom<=0 || rect.right<=0 ||
+        rect.top>=window.innerHeight || rect.left>=window.innerWidth) return false;
+    for(let n=e;n instanceof Element;n=n.parentElement) {
+      const cs=getComputedStyle(n);
+      if (cs.display==='none' || cs.visibility==='hidden' || cs.visibility==='collapse' || Number(cs.opacity)===0) return false;
+    }
+    return true;
   }
+  function blockReason() {
+    if (skip.test(location.hostname+location.pathname+location.hash)) return 'route sensible';
+    for (const e of document.querySelectorAll(privateInputs)) {
+      if(visibleField(e)) return 'champ sensible visible';
+    }
+    return '';
+  }
+  function blocked() { return !!blockReason(); }
+  function refreshProtectedRoots() {
+    const fields=Array.from(document.querySelectorAll(privateInputs));
+    protectedRoots=Array.from(new Set(fields.map(e=>e.closest('form,[role="dialog"]')||e.parentElement||e)));
+    const hasHidden=fields.length>0;
+    if(hasHidden && !hiddenPresent){stats.hidden++;note('formulaire masque ignore');}
+    hiddenPresent=hasHidden;
+    for(const root of protectedRoots) {
+      clearElement(root);
+      root.querySelectorAll(markedSelector).forEach(clearElement);
+    }
+  }
+  function protectedElement(e) {return protectedRoots.some(root=>root===e || root.contains(e));}
   let themed = false;
   const control = 'button,[role="button"],[role="tab"],[role="option"],[role="radio"]';
   function update(elements) {
     if (!document.documentElement) return;
-    if (blocked()) {
-      if (themed || style.isConnected) { cleanup(); themed=false; }
+    const reason=blockReason();
+    if (reason) {
+      if (themed || style.isConnected) {
+        stats.suspensions++;note('theme suspendu: '+reason);
+        cleanup(); themed=false;
+      }
       return;
     }
+    refreshProtectedRoots();
     const recovered=!style.isConnected;
+    if (recovered && themed) {stats.styleLost++;note('feuille de style retiree');}
     if (recovered) (document.head||document.documentElement).appendChild(style);
+    if (style.textContent!==expectedCSS) {style.textContent=expectedCSS;stats.styleLost++;note('contenu CSS restaure');}
+    if (style.sheet?.disabled) {style.sheet.disabled=false;stats.styleLost++;note('feuille de style reactivee');}
     // Keep the document's own backing black even if a later sheet sets it white.
     stabilizeSurface(document.documentElement,'base');
     if (document.body) stabilizeSurface(document.body,'base');
@@ -157,12 +206,14 @@ private val script = """
     for (const e of forcedColors.keys()) if (!e.isConnected) { restoreColor(e); }
     for (const e of forcedSurfaces.keys()) if (!e.isConnected) { restoreSurface(e); }
     const all = (first || !elements ? Array.from(document.querySelectorAll('body *')) : Array.from(elements))
-      .filter(e=>e.isConnected && !e.closest(media) && e!==document.body && e!==document.documentElement);
+      .filter(e=>e.isConnected && !protectedElement(e) && !e.closest(media) && e!==document.body && e!==document.documentElement);
     // Keep saturated colors (brand header, prices, promotional artwork).
     const viewport = window.innerWidth;
     for (const e of all) {
-      if (e.matches('input[type="search"],input[type="text"],input:not([type]),input[role="searchbox"]')) {
+      if (e.matches('input[type="search"],input[role="searchbox"],input[type="text"],input:not([type])') &&
+          !e.matches(privateInputs)) {
         if (!e.hasAttribute('data-nico-search')) e.setAttribute('data-nico-search','');
+        stabilizeSurface(e,'card');
       }
       const s = getComputedStyle(e);
       const bg = rgb(s.backgroundColor);
@@ -254,7 +305,46 @@ private val script = """
     }
   }
 
+  // Local counters only: no URL, input value, page content or network.
+  function diagnostic() {
+    if (!document.body || blocked() || document.querySelector('[data-nico-diagnostic]')) return;
+    const host=document.createElement('div');
+    host.setAttribute('data-nico-diagnostic','');
+    host.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;bottom:74px!important;right:10px!important;max-width:96vw!important;';
+    const shadow=host.attachShadow({mode:'open'});
+    shadow.innerHTML='<style>button{background:#242424;color:#fff;border:1px solid #888;border-radius:10px;padding:8px;font:12px sans-serif}pre{box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto;width:min(94vw,420px);background:#111;color:#fff;border:1px solid #888;border-radius:8px;padding:10px;font:12px/1.3 monospace;margin:4px 0}</style><button>AMOLED · Flash</button><pre hidden></pre>';
+    const button=shadow.querySelector('button'), panel=shadow.querySelector('pre');
+    button.addEventListener('click',()=>{
+      if(!panel.hidden){panel.hidden=true;return;}
+      const paints=performance.getEntriesByType('paint').map(x=>x.name+': '+Math.round(x.startTime)+'ms');
+      panel.textContent=['V0.8 / injection '+began+'ms',...paints,
+        'Suspensions: '+stats.suspensions,'Formulaires caches: '+stats.hidden,
+        'CSS retire/desactive: '+stats.styleLost,'Fond clair detecte: '+stats.white,
+        'Recherche claire detectee: '+stats.searchWhite,
+        'Derniers evenements:',...events].join('\n');
+      panel.hidden=false;
+    });
+    document.body.appendChild(host);
+  }
+  let wasWhite=false, wasSearchWhite=false;
+  function guard() {
+    if (document.hidden || !themed || blocked()) return;
+    if (!style.isConnected || style.sheet?.disabled || style.textContent!==expectedCSS) {update();return;}
+    const white=e=>{
+      if(!e)return false;
+      const c=rgba(getComputedStyle(e).backgroundColor);
+      return c && c[3]>.65 && neutral(c.slice(0,3)) && luminance(c.slice(0,3))>.65;
+    };
+    const rootWhite=white(document.documentElement)||white(document.body);
+    const search=Array.from(document.querySelectorAll('input[data-nico-search]')).find(e=>e.getBoundingClientRect().width>0 && !protectedElement(e));
+    const searchWhite=!!search && white(search);
+    if(rootWhite && !wasWhite){stats.white++;note('fond racine clair');}
+    if(searchWhite && !wasSearchWhite){stats.searchWhite++;note('recherche claire');}
+    wasWhite=!!rootWhite;wasSearchWhite=!!searchWhite;
+    if(rootWhite||searchWhite) update();
+  }
   update();
+  diagnostic();
   // Stylesheets may finish loading after the first DOM scan.
   document.addEventListener('load',event=>{
     if(event.target instanceof Element && event.target.matches('link[rel="stylesheet"]')) update();
@@ -301,10 +391,17 @@ private val script = """
     // in the same mutation callback, before the next browser paint.
     if (rescan || !style.isConnected) update();
     else if (changed.size || blocked() || !themed) update(changed);
+    diagnostic();
   }).observe(document,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','style','type','aria-selected','aria-pressed','aria-disabled','disabled','hidden']});
   let path=location.href;
   // Restore the stylesheet on route changes or if a site renderer replaces it.
-  setInterval(()=>{if(location.href!==path || (!style.isConnected && !blocked())){path=location.href;update();}},250);
+  setInterval(()=>{
+    const reason=blockReason();
+    if(location.href!==path || (!reason && (!style.isConnected || !themed)) || (reason && themed)) {
+      path=location.href;update();diagnostic();
+    }
+    guard();
+  },160);
   window.addEventListener('pageshow',()=>update());
 })();
 """.trimIndent()
@@ -313,8 +410,8 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
-    name = "Cdiscount AMOLED v0.7 (experimental)",
-    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme, dynamic pill contrast and stabilized neutral content surfaces. v0.7.",
+    name = "Cdiscount AMOLED v0.8 (diagnostic)",
+    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme, hidden form handling and local flash diagnostics. v0.8.",
     default = false
 ) {
     compatibleWith(target)
