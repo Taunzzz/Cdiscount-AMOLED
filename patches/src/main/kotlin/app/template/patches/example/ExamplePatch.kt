@@ -16,10 +16,10 @@ private val script = """
 (function () {
   'use strict';
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV02) return;
-  window.__nicoAmoledV02 = true;
+  if (window.__nicoAmoledV03) return;
+  window.__nicoAmoledV03 = true;
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v02';
+  style.id = 'nico-amoled-v03';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
     'html body [data-nico-bg="base"]{background-color:#000!important}',
@@ -29,7 +29,8 @@ private val script = """
     'html body input[data-nico-search]{background:#121212!important;color:#fff!important;caret-color:#fff!important}',
     'html body input[data-nico-search]::placeholder{color:#bdbdbd!important;opacity:1}',
     'html body [data-nico-fg="green"]{color:#69d998!important}',
-    'html body [data-nico-fg="red"]{color:#ff7097!important}'
+    'html body [data-nico-fg="red"]{color:#ff7097!important}',
+    'html body [data-nico-fg="blue"]{color:#9797ff!important}'
   ].join('\n');
 
   const skip = /(?:login|signin|sign-in|connexion|auth|checkout|payment|paiement|panier|cart|commande|order|account|compte|captcha)/i;
@@ -52,14 +53,19 @@ private val script = """
   function blocked() {
     return skip.test(location.hostname+location.pathname+location.hash) || document.querySelector('input[type="password"]');
   }
-  let pending = false;
-  function update() {
-    pending = false;
+  let themed = false;
+  const control = 'button,[role="button"],[role="tab"],[role="option"],[role="radio"]';
+  function update(elements) {
     if (!document.documentElement || !document.body) return;
-    if (blocked()) { cleanup(); return; }
+    if (blocked()) {
+      if (themed) { cleanup(); themed=false; }
+      return;
+    }
+    const first = !themed;
     if (!style.isConnected) document.documentElement.appendChild(style);
-
-    const all = Array.from(document.querySelectorAll('body *')).filter(e=>!e.closest(media));
+    themed = true;
+    const all = (first || !elements ? Array.from(document.querySelectorAll('body *')) : Array.from(elements))
+      .filter(e=>e.isConnected && !e.closest(media) && e!==document.body && e!==document.documentElement);
     // Keep saturated colors (brand header, prices, promotional artwork).
     const viewport = window.innerWidth;
     for (const e of all) {
@@ -82,30 +88,47 @@ private val script = """
       if (!e) return [0,0,0];
       if (backgrounds.has(e)) return backgrounds.get(e);
       const s=getComputedStyle(e), c=rgb(s.backgroundColor);
-      const bg=s.backgroundImage!=='none'?null:(c||bgOf(e.parentElement));
+      const bg=c || (s.backgroundImage==='none' || e.closest(control) ? bgOf(e.parentElement) : null);
       backgrounds.set(e,bg);
       return bg;
     }
     for (const e of all) {
       if (e.hasAttribute('data-nico-fg') || e.matches('input,textarea,select')) continue;
-      const s=getComputedStyle(e), fg=rgb(s.color), bg=bgOf(e);
-      if (!fg || !bg || !neutral(bg) || luminance(bg)>.16 || contrast(fg,bg)>=4.5) continue;
+      if (e.closest('[disabled],[aria-disabled="true"]')) continue;
+      const s=getComputedStyle(e), bg=bgOf(e);
+      const alphaMatch=s.color.match(/^rgba\([^)]*,\s*([\d.]+)\)$/i);
+      const fg=rgb(alphaMatch?s.color.replace(/,\s*[\d.]+\)$/,', 1)'):s.color);
+      if (!fg || !bg || !neutral(bg) || luminance(bg)>.16) continue;
+      const alpha=alphaMatch?Number(alphaMatch[1]):1;
+      const visible=fg.map((v,i)=>Math.round(v*alpha+bg[i]*(1-alpha)));
+      if (contrast(visible,bg)>=4.5) continue;
       let kind='light';
       if (!neutral(fg) && fg[1]>fg[0]*1.18 && fg[1]>fg[2]*1.10) kind='green';
       else if (!neutral(fg) && fg[0]>fg[1]*1.18 && fg[0]>fg[2]*.94) kind='red';
+      else if (!neutral(fg) && fg[2]>fg[1]*1.15 && fg[2]>fg[0]*1.15) kind='blue';
       e.setAttribute('data-nico-fg',kind);
     }
   }
-  function schedule() { if (!pending) { pending=true; setTimeout(update,180); } }
   update();
   new MutationObserver(records=>{
-    for (const r of records) if (r.type==='attributes' && r.target instanceof Element) {
-      ['data-nico-bg','data-nico-fg','data-nico-border'].forEach(k=>r.target.removeAttribute(k));
+    const changed=new Set();
+    for (const r of records) {
+      if (r.type==='attributes' && r.target instanceof Element) {
+        changed.add(r.target);
+      } else {
+        for (const node of r.addedNodes) {
+          if (!(node instanceof Element) || node===style) continue;
+          changed.add(node);
+          node.querySelectorAll('*').forEach(e=>changed.add(e));
+        }
+      }
     }
-    schedule();
-  }).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
+    // Never strip dark attributes on scroll/class changes. Apply new tiles
+    // in the same mutation callback, before the next browser paint.
+    if (changed.size || blocked() || !themed) update(changed);
+  }).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','type']});
   let path=location.href;
-  setInterval(()=>{if(location.href!==path){path=location.href;cleanup();schedule();}},500);
+  setInterval(()=>{if(location.href!==path){path=location.href;update();}},250);
 })();
 """.trimIndent()
 
@@ -114,7 +137,7 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
     name = "Cdiscount AMOLED (experimental)",
-    description = "Use the existing WebView fallback and darken browsing pages. Improved black backgrounds, readable labels and dark search; preserves brand colors. v0.2.",
+    description = "Use the existing WebView fallback and darken browsing pages. Stable theme on scrolling, black WebView backing and generic low-contrast controls; preserves brand colors. v0.3.",
     default = false
 ) {
     compatibleWith(target)
@@ -130,6 +153,8 @@ val cdiscountAmoledPatch = patch(
         // The app already owns this WebViewClient. Preserve its original callbacks and routing.
         pageFinished.addInstructions(0, """
             if-eqz p1, :done
+            const t0, -0x1000000
+            invoke-virtual {p1, t0}, Landroid/webkit/WebView;->setBackgroundColor(I)V
             const-string t0, ${smaliString(script)}
             const/4 t1, 0x0
             invoke-virtual {p1, t0, t1}, Landroid/webkit/WebView;->evaluateJavascript(Ljava/lang/String;Landroid/webkit/ValueCallback;)V
