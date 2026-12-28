@@ -20,14 +20,14 @@ private val script = """
   'use strict';
   if (window.top !== window) return;
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV12) return;
-  window.__nicoAmoledV12 = true;
+  if (window.__nicoAmoledV13) return;
+  window.__nicoAmoledV13 = true;
   const began=Math.round(performance.now());
   const stats={suspensions:0,hidden:0,isolated:0,styleLost:0,white:0,searchWhite:0};
   const events=[];
   function note(message){events.push(Math.round(performance.now())+'ms '+message);if(events.length>12)events.shift();}
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v12';
+  style.id = 'nico-amoled-v13';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
     'html body [data-nico-bg="base"]{background-color:#000!important;transition:none!important}',
@@ -415,24 +415,137 @@ private val script = """
     }
   }
 
-  // Local counters only: no URL, input value, page content or network.
+  // Local, opt-in CSS inspector. Never read page text, class/ID or input values.
+  // Never output image URLs, customer data or network traffic.
+  function diagnosticColor(s) {
+    const value=String(s||'').trim();
+    if(/^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([a-z0-9., /%+-]+\)$/i.test(value)) return value;
+    if(/^(?:transparent|none|currentcolor)$/i.test(value)) return value;
+    return value?'format non standard':'-';
+  }
+  function diagnosticImage(s) {
+    if(!s || s==='none') return 'none';
+    const kinds=[];
+    const hasImage=/url\(|image-set\(|image\(|cross-fade\(/i.test(s);
+    if(hasImage) kinds.push('image (URL masquee)');
+    if(/gradient\(/i.test(s) && !hasImage) {
+      const colors=(s.match(/(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([a-z0-9., /%+-]+\)/gi)||[]).slice(0,4).map(diagnosticColor);
+      kinds.push('gradient '+colors.join(' / '));
+    }
+    return kinds.join(' + ')||'autre image';
+  }
+  function diagnosticLayer(e, pseudo) {
+    const s=getComputedStyle(e,pseudo||null);
+    if(pseudo && (s.content==='none'||s.content==='normal'||s.display==='none')) return '';
+    const bg=diagnosticColor(s.backgroundColor), img=diagnosticImage(s.backgroundImage);
+    const shadows=(s.boxShadow.match(/(?:rgba?|hsla?|color)\([a-z0-9., /%+-]+\)/gi)||[]).slice(0,2).map(diagnosticColor);
+    if(pseudo && (bg==='rgba(0, 0, 0, 0)'||bg==='transparent') && img==='none' && !shadows.length) return '';
+    const marker=e.getAttribute('data-nico-bg');
+    const fgMarker=e.getAttribute('data-nico-fg');
+    return (pseudo||'')+' bg '+bg+' | image '+img+
+      ' | fg '+diagnosticColor(s.color)+' | fill '+diagnosticColor(s.webkitTextFillColor)+
+      ' | op '+s.opacity+(shadows.length?' | ombre '+shadows.join(' / '):'')+
+      (!pseudo?' | patch '+(Object.hasOwn(surfaces,marker)?marker:'-')+'/'+(Object.hasOwn(foregrounds,fgMarker)?fgMarker:'-'):'');
+  }
+  function inspectable(e) {
+    return e instanceof Element && e.isConnected && !protectedElement(e) &&
+      !e.closest('[data-nico-diagnostic],input,textarea,select,[contenteditable=true]');
+  }
+  function inspectAt(x,y,target) {
+    if(blocked() || !inspectable(target)) return ['Zone protegee ou indisponible'];
+    const out=['V0.13 CSS | scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON'),
+      'Theme actif: '+(themed?'OUI':'NON')+' | marqueur compte: '+(document.documentElement.hasAttribute('data-nico-account')?'OUI':'NON')];
+    const seen=new Set();
+    function add(e,label) {
+      if(!inspectable(e)||seen.has(e)||seen.size>=9) return;
+      seen.add(e);
+      const r=e.getBoundingClientRect();
+      const flags=[e.matches(control+',a,li')?'controle':'',e.matches(':active')?'active':'',e.matches(':hover')?'hover':'',e.matches(':focus')?'focus':'',e.matches('[aria-selected="true"],[aria-current="true"],[aria-pressed="true"]')?'selected':''].filter(Boolean).join(' ');
+      out.push(label+' '+e.tagName+' '+Math.round(r.width)+'x'+Math.round(r.height)+(flags?' '+flags:''));
+      out.push(diagnosticLayer(e,''));
+      for(const pseudo of ['::before','::after']) {
+        const layer=diagnosticLayer(e,pseudo);
+        if(layer)out.push(layer);
+      }
+    }
+    for(let n=target,depth=0;n && depth<6;n=n.parentElement,depth++) add(n,'N'+depth);
+    for(const n of document.elementsFromPoint(x,y).slice(0,6)) add(n,'Couche');
+    return out;
+  }
   function diagnostic() {
     if (!document.body || blocked() || document.querySelector('[data-nico-diagnostic]')) return;
     const host=document.createElement('div');
     host.setAttribute('data-nico-diagnostic','');
     host.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;bottom:74px!important;right:10px!important;max-width:96vw!important;';
     const shadow=host.attachShadow({mode:'open'});
-    shadow.innerHTML='<style>button{background:#242424;color:#fff;border:1px solid #888;border-radius:10px;padding:8px;font:12px sans-serif}pre{box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;max-height:45vh;overflow:auto;width:min(94vw,420px);background:#111;color:#fff;border:1px solid #888;border-radius:8px;padding:10px;font:12px/1.3 monospace;margin:4px 0}</style><button>AMOLED · Flash</button><pre hidden></pre>';
-    const button=shadow.querySelector('button'), panel=shadow.querySelector('pre');
-    button.addEventListener('click',()=>{
-      if(!panel.hidden){panel.hidden=true;return;}
+    shadow.innerHTML='<style>button{background:#242424;color:#fff;border:1px solid #888;border-radius:10px;padding:8px;font:12px sans-serif}pre{box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;max-height:58vh;overflow:auto;width:min(94vw,420px);background:#111;color:#fff;border:1px solid #888;border-radius:8px;padding:10px;font:12px/1.3 monospace;margin:4px 0}div{display:flex;gap:4px;justify-content:flex-end}button[hidden],pre[hidden]{display:none}</style><div><button id="open">AMOLED · Flash</button><button id="inspect" hidden>Inspecter CSS</button><button id="copy" hidden>Copier</button></div><pre hidden></pre>';
+    const button=shadow.querySelector('#open'), inspect=shadow.querySelector('#inspect'), copy=shadow.querySelector('#copy'), panel=shadow.querySelector('pre');
+    let selection=null, timer=0, fallback=0;
+    function disarm() {
+      if(selection)selection.abort();
+      selection=null;clearTimeout(timer);clearTimeout(fallback);
+      inspect.textContent='Inspecter CSS';
+    }
+    function showCounters() {
       const paints=performance.getEntriesByType('paint').map(x=>x.name+': '+Math.round(x.startTime)+'ms');
-      panel.textContent=['V0.12 / injection '+began+'ms',...paints,
+      panel.textContent=['V0.13 / injection '+began+'ms',...paints,
+        'Scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON'),
         'Suspensions: '+stats.suspensions,'Formulaires caches: '+stats.hidden,'Champs visibles isoles: '+stats.isolated,
         'CSS retire/desactive: '+stats.styleLost,'Fond clair detecte: '+stats.white,
         'Recherche claire detectee: '+stats.searchWhite,
         'Derniers evenements:',...events].join('\n');
-      panel.hidden=false;
+      panel.scrollTop=0;panel.hidden=false;inspect.hidden=false;copy.hidden=false;
+    }
+    button.addEventListener('click',()=>{
+      disarm();
+      if(!panel.hidden){panel.hidden=true;inspect.hidden=true;copy.hidden=true;return;}
+      showCounters();
+    });
+    copy.addEventListener('click',async ()=>{
+      try {
+        if(blocked()||!host.isConnected)return;
+        await navigator.clipboard.writeText(panel.textContent);
+        copy.textContent='Copie';
+      } catch(_) {copy.textContent='Capture ecran';}
+      setTimeout(()=>{copy.textContent='Copier';},1700);
+    });
+    inspect.addEventListener('click',()=>{
+      if(selection){disarm();showCounters();return;}
+      panel.hidden=true;copy.hidden=true;
+      inspect.textContent='Touchez le fond · Annuler';
+      selection=new AbortController();
+      const opts={capture:true,signal:selection.signal};
+      let down=[],point=null;
+      function eligible(event) {
+        if(event.composedPath().includes(host))return false;
+        if(!host.isConnected||blocked()){disarm();return false;}
+        return true;
+      }
+      function finish() {
+        if(!selection || !point) return;
+        const now=inspectAt(point.x,point.y,point.e);
+        const info=down.length && down.join('\n')!==now.join('\n')?
+          ['AU TOUCHER',...down,'','APRES TOUCHER',...now]:now;
+        disarm();panel.textContent=info.join('\n');panel.scrollTop=0;panel.hidden=false;copy.hidden=false;
+      }
+      window.addEventListener('pointerdown',event=>{
+        if(!eligible(event))return;
+        event.stopImmediatePropagation();
+        point={x:event.clientX,y:event.clientY,e:event.target};
+        down=inspectAt(point.x,point.y,point.e);
+      },opts);
+      window.addEventListener('pointerup',event=>{
+        if(!eligible(event))return;
+        event.stopImmediatePropagation();
+        if(point)fallback=setTimeout(finish,260);
+      },opts);
+      window.addEventListener('click',event=>{
+        if(!eligible(event))return;
+        event.preventDefault();event.stopImmediatePropagation();
+        point={x:event.clientX,y:event.clientY,e:event.target};
+        finish();
+      },opts);
+      timer=setTimeout(()=>{disarm();if(host.isConnected)showCounters();},20000);
     });
     document.body.appendChild(host);
   }
@@ -535,8 +648,8 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
-    name = "Cdiscount AMOLED v0.12 (experimental)",
-    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation and improves customer account contrasts. v0.12.",
+    name = "Cdiscount AMOLED v0.13 (experimental)",
+    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation and improves customer account contrasts. Local CSS inspector for troubleshooting. v0.13.",
     default = false
 ) {
     compatibleWith(target)
