@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-28T14:37:26",
-  "description": "## [1.0.0-dev.16](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.15...v1.0.0-dev.16) (2026-12-28)\n\n### ✨ New Features\n\n* round large product photos without changing layout or brand icons ([08d1a37](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/08d1a379e2b5a2ca258568fbf03709f9d3637f23))",
-  "download_url": "https://github.com/nicoleger17-lab/Cdiscount-AMOLED/releases/download/v1.0.0-dev.16/patches-1.0.0-dev.16.mpp",
+  "created_at": "2026-12-28T15:32:18",
+  "description": "## [1.0.0-dev.17](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.16...v1.0.0-dev.17) (2026-12-28)\n\n### 🐛 Bug Fixes\n\n* round promotional cards painted with CSS background images ([c5409ac](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/c5409ace48fe7024be9ea7487689345c99ff64b0))",
+  "download_url": "https://github.com/nicoleger17-lab/Cdiscount-AMOLED/releases/download/v1.0.0-dev.17/patches-1.0.0-dev.17.mpp",
   "signature_download_url": "",
-  "version": "1.0.0-dev.16"
+  "version": "1.0.0-dev.17"
 }
