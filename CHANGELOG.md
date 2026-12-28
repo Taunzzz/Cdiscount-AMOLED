@@ -1,3 +1,9 @@
+## [1.0.0-dev.17](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.16...v1.0.0-dev.17) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* round promotional cards painted with CSS background images ([c5409ac](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/c5409ace48fe7024be9ea7487689345c99ff64b0))
+
 ## [1.0.0-dev.16](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.15...v1.0.0-dev.16) (2026-12-28)
 
 ### ✨ New Features
