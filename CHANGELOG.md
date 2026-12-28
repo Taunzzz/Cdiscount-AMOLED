@@ -1,3 +1,9 @@
+## [1.0.0-dev.15](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.14...v1.0.0-dev.15) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* preserve dark focus and hover states for customer account links ([32e00d4](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/32e00d40b0c1aba04d465e5c8a93b275ee0676ad))
+
 ## [1.0.0-dev.14](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.13...v1.0.0-dev.14) (2026-12-28)
 
 ### 🐛 Bug Fixes
