@@ -1,3 +1,9 @@
+## [1.0.0-dev.19](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.18...v1.0.0-dev.19) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* add native back diagnostics and improve promotional card corner handling ([4d49d8c](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/4d49d8cd9f3c94b67f2b3b905a9b234f66c1f60b))
+
 ## [1.0.0-dev.18](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.17...v1.0.0-dev.18) (2026-12-28)
 
 ### ✨ New Features
