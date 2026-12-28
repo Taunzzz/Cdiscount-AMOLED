@@ -72,10 +72,83 @@ public final class DocumentStart {
         WeakReference<TextView> button = new WeakReference<>(null);
         boolean enabled;
         boolean sensitive;
+        BackAttempt back;
         void add(String event) {
             if (events.size() == 32) events.removeFirst();
             events.addLast((SystemClock.elapsedRealtime() - epoch) + "ms " + event);
         }
+    }
+
+    // A one-shot recovery is armed only by an explicit Android Back.
+    // Keep indexes and timing, not URLs or page contents.
+    private static final class BackAttempt {
+        final int origin, size;
+        final long began = SystemClock.elapsedRealtime();
+        boolean started, failed, finished;
+        BackAttempt(int origin, int size) { this.origin = origin; this.size = size; }
+    }
+
+    private static String itemUrl(WebBackForwardList list, int index) {
+        if (index < 0 || index >= list.getSize()) return null;
+        WebHistoryItem item = list.getItemAtIndex(index);
+        return item == null ? null : item.getUrl();
+    }
+
+    private static boolean safeHistoryDestination(String address) {
+        if (address == null || sensitive(address)) return false;
+        Uri uri = Uri.parse(address);
+        if (!"https".equalsIgnoreCase(uri.getScheme())) return false;
+        String kind = category(address);
+        return "CD-web".equals(kind) || "CD-compte".equals(kind) ||
+            "CD-commande".equals(kind);
+    }
+
+    private static void armBack(WebView view, NavTrace t) {
+        t.back = null;
+        WebBackForwardList list = view.copyBackForwardList();
+        int index = list.getCurrentIndex();
+        String source = category(view.getUrl());
+        if (index < 2 || !("CD-web".equals(source) || "CD-compte".equals(source)) ||
+            !safeHistoryDestination(view.getUrl()) ||
+            !"CD-commande".equals(category(itemUrl(list, index - 1)))) return;
+        if (!safeHistoryDestination(itemUrl(list, index - 2))) {
+            t.add("Recuperation non armee: page precedente non reconnue");
+            return;
+        }
+        t.back = new BackAttempt(index, list.getSize());
+    }
+
+    private static void recoverBack(WebView view, NavTrace t, BackAttempt a) {
+        try {
+            if (t.back != a) return;
+            Activity activity = t.activity.get();
+            if (activity == null || activity.isFinishing() || activity.isDestroyed() ||
+                !view.isAttachedToWindow() || !activity.hasWindowFocus() || SystemClock.elapsedRealtime() - a.began > 3000) {
+                t.back = null; return;
+            }
+            WebBackForwardList list = view.copyBackForwardList();
+            int index = list.getCurrentIndex();
+            if (list.getSize() != a.size || (index != a.origin && index != a.origin - 1)) {
+                t.back = null; return;
+            }
+            if (!a.finished || index != a.origin - 1) {
+                view.postDelayed(() -> recoverBack(view, t, a), 120);
+                return;
+            }
+            // Only step past the confirmed failed history entry. Do not retry
+            // it, reload it, submit a form, or bypass security/HTTP errors.
+            String current = view.getUrl();
+            String failedEntry = itemUrl(list, index);
+            if (!a.failed || !"CD-commande".equals(category(failedEntry)) ||
+                !(failedEntry.equals(current) || "erreur-WebView".equals(category(current))) ||
+                !safeHistoryDestination(itemUrl(list, index - 1)) || !view.canGoBack()) {
+                t.back = null; return;
+            }
+            t.back = null;
+            t.add("Saut unique entree commande en erreur -1 | " + history(view));
+            view.goBack();
+            view.postDelayed(() -> traceBackSettled(view), 900);
+        } catch (RuntimeException ignored) { t.back = null; }
     }
 
     private static NavTrace trace(WebView view) {
@@ -109,7 +182,7 @@ public final class DocumentStart {
         } catch (RuntimeException ignored) { return "inconnu"; }
     }
 
-    // Only control the debug button's visibility; never affect navigation.
+    // Conservative classification for diagnostics and safe recovery destinations.
     private static boolean sensitive(String address) {
         if (address == null) return false;
         try {
@@ -154,6 +227,7 @@ public final class DocumentStart {
             t.enabled = true;
             t.sensitive = sensitive(view.getUrl());
             t.add("Retour " + category(view.getUrl()) + " | " + history(view));
+            armBack(view, t);
             showNav(view, t);
         } catch (RuntimeException ignored) { /* diagnostics never block Back */ }
     }
@@ -174,6 +248,18 @@ public final class DocumentStart {
             NavTrace t = trace(view);
             t.sensitive = sensitive(address);
             t.add((finished ? "Fin " : "Debut ") + category(address) + " | " + history(view));
+            BackAttempt a = t.back;
+            if (a != null) {
+                if (SystemClock.elapsedRealtime() - a.began > 3000) t.back = null;
+                else if (!finished) {
+                    if (a.started || !"CD-commande".equals(category(address))) t.back = null;
+                    else a.started = true;
+                } else if (a.started) {
+                    if (a.failed && "CD-commande".equals(category(address))) a.finished = true;
+                    // A normal successful navigation is never skipped.
+                    else t.back = null;
+                }
+            }
             showNav(view, t);
         } catch (RuntimeException ignored) {}
     }
@@ -183,6 +269,22 @@ public final class DocumentStart {
         try {
             NavTrace t = trace(view);
             t.add("Erreur principale code " + error.getErrorCode() + " | " + history(view));
+            BackAttempt a = t.back;
+            if (a != null) {
+                WebBackForwardList list = view.copyBackForwardList();
+                String target = itemUrl(list, a.origin - 1);
+                String failed = request.getUrl().toString();
+                if (a.started && !a.failed && error.getErrorCode() == -1 &&
+                    SystemClock.elapsedRealtime() - a.began <= 3000 &&
+                    list.getSize() == a.size && target != null && target.equals(failed) &&
+                    "CD-commande".equals(category(failed))) {
+                    a.failed = true;
+                    view.postDelayed(() -> recoverBack(view, t, a), 120);
+                } else {
+                    t.back = null;
+                    t.add("Recuperation annulee: erreur non associee au retour");
+                }
+            }
             showNav(view, t);
         } catch (RuntimeException ignored) {}
     }
@@ -191,6 +293,7 @@ public final class DocumentStart {
         if (view == null || request == null || error == null || !request.isForMainFrame()) return;
         try {
             NavTrace t = trace(view);
+            t.back = null;
             t.add("HTTP principal " + error.getStatusCode() + " | " + history(view));
             showNav(view, t);
         } catch (RuntimeException ignored) {}
@@ -227,7 +330,7 @@ public final class DocumentStart {
         button.setElevation(dp(activity, 8));
         button.setOnClickListener(v -> {
             try {
-                String report = "V0.19 NAV (local)\n" + history(view) + "\n" +
+                String report = "V0.20 NAV (local)\n" + history(view) + "\n" +
                     String.join("\n", t.events);
                 new AlertDialog.Builder(activity, android.R.style.Theme_Material_Dialog_Alert)
                     .setTitle("Diagnostic navigation")
