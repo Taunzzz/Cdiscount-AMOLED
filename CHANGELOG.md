@@ -1,3 +1,9 @@
+## [1.0.0-dev.13](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.12...v1.0.0-dev.13) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* add opt-in local CSS surface inspector for account diagnostics ([eb1dbb2](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/eb1dbb212f28a4beb898f47b467c0c50913ea91a))
+
 ## [1.0.0-dev.12](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.11...v1.0.0-dev.12) (2026-12-28)
 
 ### 🐛 Bug Fixes
