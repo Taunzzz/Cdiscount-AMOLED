@@ -11,3 +11,9 @@
 -keep class !kotlin.**,!kotlinx.**,** {
     *;
 }
+
+# These libraries are supplied by Cdiscount 4.40.0-twa itself, not merged a second time.
+-dontwarn androidx.core.**
+-dontwarn androidx.annotation.**
+-dontwarn androidx.concurrent.**
+-dontwarn com.google.common.util.concurrent.**

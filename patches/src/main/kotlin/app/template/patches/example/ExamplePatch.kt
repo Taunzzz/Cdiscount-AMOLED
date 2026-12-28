@@ -3,6 +3,9 @@ package app.template.patches.example
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.*
 import app.morphe.patcher.util.returnEarly
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 private val target = Compatibility(
     name = "Cdiscount",
@@ -15,11 +18,13 @@ private val target = Compatibility(
 private val script = """
 (function () {
   'use strict';
+  if (window.top !== window) return;
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV04) return;
-  window.__nicoAmoledV04 = true;
+  if (window.__nicoAmoledV05) return;
+  window.__nicoAmoledV05 = true;
+  const startedAt = Math.round(performance.now());
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v04';
+  style.id = 'nico-amoled-v05';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
     'html body [data-nico-bg="base"]{background-color:#000!important;transition:none!important}',
@@ -37,7 +42,7 @@ private val script = """
   ].join('\n');
 
   const skip = /(?:login|signin|sign-in|connexion|auth|checkout|payment|paiement|panier|cart|commande|order|account|compte|captcha)/i;
-  const media = 'img,picture,svg,video,canvas,iframe,object,embed,script,style,[contenteditable=true]';
+  const media = '[data-nico-inspector],img,picture,svg,video,canvas,iframe,object,embed,script,style,[contenteditable=true]';
   const rgba = s => {
     const m = (s || '').match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%)?)?\s*\)$/i);
     if (!m) return null;
@@ -58,6 +63,7 @@ private val script = """
   const mediaWrapper = e => e.children.length > 0 && Array.from(e.children).every(x=>x.matches('img,picture,svg,video,canvas'));
   const cleanup = () => {
     style.remove();
+    document.querySelector('[data-nico-inspector]')?.remove();
     document.querySelectorAll('[data-nico-bg],[data-nico-fg],[data-nico-border],[data-nico-search],[data-nico-flat],[data-nico-opacity]').forEach(e=>{
       ['data-nico-bg','data-nico-fg','data-nico-border','data-nico-search','data-nico-flat','data-nico-opacity'].forEach(k=>e.removeAttribute(k));
     });
@@ -68,13 +74,14 @@ private val script = """
   let themed = false;
   const control = 'button,[role="button"],[role="tab"],[role="option"],[role="radio"]';
   function update(elements) {
-    if (!document.documentElement || !document.body) return;
+    if (!document.documentElement) return;
     if (blocked()) {
-      if (themed) { cleanup(); themed=false; }
+      if (themed || style.isConnected) { cleanup(); themed=false; }
       return;
     }
-    const first = !themed;
     if (!style.isConnected) document.documentElement.appendChild(style);
+    if (!document.body) return;
+    const first = !themed;
     themed = true;
     const all = (first || !elements ? Array.from(document.querySelectorAll('body *')) : Array.from(elements))
       .filter(e=>e.isConnected && !e.closest(media) && e!==document.body && e!==document.documentElement);
@@ -141,7 +148,43 @@ private val script = """
       if (!e.hasAttribute('data-nico-fg')) e.setAttribute('data-nico-fg',kind);
     }
   }
+
+  // Local-only diagnostic: no page content, account data, URLs or network calls.
+  let armed=false;
+  function ensureInspector() {
+    if (!document.body || blocked() || document.querySelector('[data-nico-inspector]')) return;
+    const host=document.createElement('div');
+    host.setAttribute('data-nico-inspector','');
+    host.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;bottom:74px!important;right:10px!important;max-width:96vw!important;';
+    const shadow=host.attachShadow({mode:'open'});
+    shadow.innerHTML='<style>:host{color-scheme:dark}button{background:#242424;color:#fff;border:1px solid #888;border-radius:10px;padding:8px;font:12px sans-serif}pre{box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;max-height:58vh;overflow:auto;width:min(94vw,420px);background:#111;color:#fff;border:1px solid #888;border-radius:8px;padding:10px;font:11px/1.3 monospace;margin:4px 0}</style><button id="pick">AMOLED · Diagnostic</button><button id="close" hidden>Fermer</button><pre hidden></pre>';
+    const pick=shadow.querySelector('#pick'), close=shadow.querySelector('#close'), panel=shadow.querySelector('pre');
+    function clear(){armed=false;panel.hidden=true;close.hidden=true;pick.textContent='AMOLED · Diagnostic';}
+    close.addEventListener('click',clear);
+    pick.addEventListener('click',()=>{armed=true;panel.hidden=true;close.hidden=false;pick.textContent='Touchez un titre sombre';});
+    document.addEventListener('click',function inspect(ev){
+      if(!host.isConnected){document.removeEventListener('click',inspect,true);return;}
+      if(!armed||blocked()||ev.composedPath().includes(host))return;
+      armed=false;ev.preventDefault();ev.stopImmediatePropagation();
+      const p=performance.getEntriesByType('paint').map(x=>x.name+': '+Math.round(x.startTime)+'ms').join(', ');
+      const out=['V0.5 | injection: '+startedAt+'ms',p||'Paint timing indisponible'];
+      let e=ev.composedPath().find(x=>x instanceof Element);
+      for(let i=0;e&&i<6;i++){
+        const s=getComputedStyle(e);
+        const cls=(e.getAttribute('class')||'').split(/\s+/).slice(0,3).join('.').slice(0,80);
+        out.push(e.tagName+(cls?'.'+cls:'')+(e.getRootNode() instanceof ShadowRoot?' [shadow]':''));
+        out.push('fg '+s.color+' / fill '+s.webkitTextFillColor+' / opacity '+s.opacity);
+        out.push('bg '+s.backgroundColor+' / '+(s.backgroundImage==='none'?'none':'image')+' / border '+s.borderTopColor);
+        out.push('patch bg='+ (e.getAttribute('data-nico-bg')||'-')+' fg='+(e.getAttribute('data-nico-fg')||'-'));
+        const r=e.getRootNode();e=e.parentElement || (r instanceof ShadowRoot?r.host:null);
+      }
+      panel.textContent=out.join('\n');panel.hidden=false;close.hidden=false;pick.textContent='Inspecter un autre titre';
+    },true);
+    document.body.appendChild(host);
+  }
+
   update();
+  ensureInspector();
   new MutationObserver(records=>{
     const changed=new Set();
     for (const r of records) {
@@ -159,9 +202,10 @@ private val script = """
     // Never strip dark attributes on scroll/class changes. Apply new tiles
     // in the same mutation callback, before the next browser paint.
     if (changed.size || blocked() || !themed) update(changed);
-  }).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','type','aria-selected','aria-pressed','aria-disabled','disabled','hidden']});
+    ensureInspector();
+  }).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','type','aria-selected','aria-pressed','aria-disabled','disabled','hidden']});
   let path=location.href;
-  setInterval(()=>{if(location.href!==path){path=location.href;update();}},250);
+  setInterval(()=>{if(location.href!==path){path=location.href;update();ensureInspector();}},250);
 })();
 """.trimIndent()
 
@@ -169,11 +213,12 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
-    name = "Cdiscount AMOLED v0.4 (experimental)",
-    description = "Use the existing WebView fallback and darken browsing pages. Early black WebView backing, dynamic contrast, neutral-gradient treatment and reduced background transitions; preserves brand colors. v0.4.",
+    name = "Cdiscount AMOLED v0.5 (diagnostic)",
+    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme with local visual diagnostics. v0.5.",
     default = false
 ) {
     compatibleWith(target)
+    extendWith("extensions/extension.mpe")
     execute {
         // Verified in the supplied 4.40.0-twa DEX. Keep the official fallback feature gate intact.
         val fallback = mutableClassDefBy("Lcdiscount/mobile/service/BootFallbackService;").methods.single {
@@ -185,6 +230,20 @@ val cdiscountAmoledPatch = patch(
         val pageStarted = mutableClassDefBy("Lcdiscount/mobile/boottracking/BootTrackingWebViewClient;").methods.single {
             it.name == "onPageStarted" && it.returnType == "V" && it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/webkit/WebView;", "Ljava/lang/String;", "Landroid/graphics/Bitmap;")
         }
+        val webViewFactory = mutableClassDefBy("Lcom/google/androidbrowserhelper/trusted/WebViewFallbackActivity;").methods.single {
+            it.name == "onCreate" && it.parameterTypes.map { p -> p.toString() } == listOf("Landroid/os/Bundle;")
+        }
+        val factoryInstructions = webViewFactory.implementation!!.instructions.toList()
+        val hookIndex = factoryInstructions.indexOfFirst { ins ->
+            val ref = (ins as? ReferenceInstruction)?.reference as? MethodReference
+            ref?.definingClass == "Landroid/webkit/WebView;" && ref.name == "setWebViewClient"
+        }
+        check(hookIndex >= 0) { "WebView creation hook not found" }
+        val webViewRegister = (factoryInstructions[hookIndex] as FiveRegisterInstruction).registerC
+        webViewFactory.addInstructions(hookIndex + 1, """
+            const-string t0, ${smaliString(script)}
+            invoke-static {v$webViewRegister, t0}, Lnico/amoled/DocumentStart;->install(Landroid/webkit/WebView;Ljava/lang/String;)V
+        """.trimIndent())
         fallback.returnEarly(true)
         pageStarted.addInstructions(0, """
             if-eqz p1, :done
