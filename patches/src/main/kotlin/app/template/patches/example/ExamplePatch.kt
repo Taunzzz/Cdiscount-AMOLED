@@ -20,17 +20,18 @@ private val script = """
   'use strict';
   if (window.top !== window) return;
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV15) return;
-  window.__nicoAmoledV15 = true;
+  if (window.__nicoAmoledV16) return;
+  window.__nicoAmoledV16 = true;
   const began=Math.round(performance.now());
   const stats={suspensions:0,hidden:0,isolated:0,styleLost:0,white:0,searchWhite:0};
   const events=[];
   function note(message){events.push(Math.round(performance.now())+'ms '+message);if(events.length>12)events.shift();}
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v15';
+  style.id = 'nico-amoled-v16';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
     'html body [data-nico-bg="base"]{background-color:#000!important;transition:none!important}',
+    'html body [data-nico-photo]{border-radius:12px!important}',
     'html body [data-nico-bg="card"]{background-color:#121212!important;transition:none!important}',
     'html body [data-nico-bg="soft-blue"]{background-color:#1a2339!important;transition:none!important}',
     'html body [data-nico-bg="soft-warm"]{background-color:#292512!important;transition:none!important}',
@@ -191,7 +192,7 @@ private val script = """
     }
     forcedColors.delete(e);
   }
-  const markers=['data-nico-bg','data-nico-fg','data-nico-border','data-nico-search','data-nico-flat','data-nico-opacity','data-nico-quiet-link'];
+  const markers=['data-nico-bg','data-nico-fg','data-nico-border','data-nico-search','data-nico-flat','data-nico-opacity','data-nico-quiet-link','data-nico-photo'];
   const markedSelector=markers.map(k=>'['+k+']').join(',');
   function clearElement(e) {
     restoreColor(e);restoreSurface(e);focusForced.delete(e);
@@ -238,7 +239,7 @@ private val script = """
   }
   function disconnectShadows() {
     for(const [root,record] of shadowRecords) {
-      record.observer.disconnect();clearShadow(root,record);
+      record.observer.disconnect();root.removeEventListener('load',photoLoaded,true);clearShadow(root,record);
       root.querySelectorAll('[data-nico-private]').forEach(e=>e.removeAttribute('data-nico-private'));
       root.host.removeAttribute('data-nico-private');
     }
@@ -246,7 +247,7 @@ private val script = """
   }
   function syncShadows(roots) {
     for(const [root,record] of shadowRecords) if(!roots.has(root)||!root.host.isConnected) {
-      record.observer.disconnect();clearShadow(root,record);shadowRecords.delete(root);
+      record.observer.disconnect();root.removeEventListener('load',photoLoaded,true);clearShadow(root,record);shadowRecords.delete(root);
     }
     for(const root of roots) {
       let record=shadowRecords.get(root);
@@ -267,6 +268,7 @@ private val script = """
         });
         record={sheet,observer};
         shadowRecords.set(root,record);
+        root.addEventListener('load',photoLoaded,true);
         observer.observe(root,{childList:true,subtree:true,characterData:true,attributes:true,
           attributeFilter:['class','style','type','autocomplete','role','aria-modal','aria-selected','aria-pressed','aria-current','aria-expanded','aria-disabled','disabled','hidden']});
       }
@@ -351,6 +353,54 @@ private val script = """
     return !!color && color[3]<=.05 && image==='none' && !!parent &&
       luminance(parent)<.13 && neutral(parent);
   }
+  // Cosmetic only: select large, roughly rectangular raster photos. Preserve
+  // existing rounded artwork, logos, icons, wide banners and form content.
+  const photoMarker='data-nico-photo';
+  const notPhoto='header,nav,footer,[role="banner"],[role="navigation"],[role="contentinfo"],form,dialog,[role="dialog"],[aria-modal="true"],[data-nico-private],[data-nico-diagnostic],[class*="logo" i],[id*="logo" i],[class*="avatar" i],[class*="icon" i],[class*="badge" i],[class*="pictogram" i],[class*="payment" i]';
+  const photoFrames=new WeakMap();
+  function photoDimensions(w,h) {
+    return w>=56&&h>=56&&w/h>=.48&&w/h<=2.1;
+  }
+  function photoExcluded(e) {
+    for(let n=e;n instanceof Element;n=composedParent(n)) if(n.matches(notPhoto))return true;
+    return protectedElement(e);
+  }
+  function squareCorners(e) {
+    const cs=getComputedStyle(e);
+    return [cs.borderTopLeftRadius,cs.borderTopRightRadius,cs.borderBottomLeftRadius,cs.borderBottomRightRadius].every(x=>/^0(?:px|%)?(?: 0(?:px|%)?)?$/.test(x||''));
+  }
+  function roundPhoto(e) {
+    if(!(e instanceof Element)||!e.matches('img')||!e.isConnected)return;
+    const rect=e.getBoundingClientRect();
+    const eligible=!blocked()&&!photoExcluded(e)&&photoDimensions(rect.width,rect.height)&&
+      (e.hasAttribute(photoMarker)||squareCorners(e));
+    const previous=photoFrames.get(e)||[];
+    if(!eligible) {
+      e.removeAttribute(photoMarker);
+      previous.forEach(n=>n.removeAttribute(photoMarker));
+      photoFrames.delete(e);return;
+    }
+    e.setAttribute(photoMarker,'');
+    // Match a media-only frame of the same size, if it has square corners.
+    // No overflow clipping, sizing changes or changes to the image itself.
+    const frames=[];
+    let child=e;
+    for(let depth=0;depth<2;depth++) {
+      const parent=child.parentElement;
+      if(!parent||!parent.matches('picture,div,span,figure')||photoExcluded(parent))break;
+      const onlyMedia=Array.from(parent.children).every(n=>n===child || (parent.matches('picture')&&n.matches('source')));
+      if(!onlyMedia)break;
+      const box=parent.getBoundingClientRect();
+      if(Math.abs(box.width-rect.width)>2||Math.abs(box.height-rect.height)>2||Math.abs(box.left-rect.left)>2||Math.abs(box.top-rect.top)>2)break;
+      if(parent.hasAttribute(photoMarker)||squareCorners(parent)){parent.setAttribute(photoMarker,'');frames.push(parent);}
+      child=parent;
+    }
+    previous.filter(n=>!frames.includes(n)).forEach(n=>n.removeAttribute(photoMarker));
+    photoFrames.set(e,frames);
+  }
+  function photoLoaded(event) {
+    if(themed&&!blocked()&&event.target instanceof Element&&event.target.matches('img'))roundPhoto(event.target);
+  }
   function update(elements) {
     if (!document.documentElement) return;
     const reason=blockReason();
@@ -395,6 +445,10 @@ private val script = """
           for(const e of root.querySelectorAll('*')){candidates.push(e);touched.add(e);}
         }
       }
+    }
+    for(const e of new Set(candidates)) {
+      if(e.matches('img'))roundPhoto(e);
+      else if(e.hasAttribute(photoMarker)&&!e.querySelector('img'))e.removeAttribute(photoMarker);
     }
     const all=Array.from(new Set(candidates)).filter(e=>e.isConnected && !protectedElement(e) &&
       !(account?composedMedia(e):e.closest(media)) && e!==document.body && e!==document.documentElement);
@@ -583,7 +637,7 @@ private val script = """
   }
   function inspectAt(x,y,target) {
     if(blocked() || !inspectable(target)) return ['Zone protegee ou indisponible'];
-    const out=['V0.15 CSS | scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
+    const out=['V0.16 CSS | scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
       'Theme actif: '+(themed?'OUI':'NON')+' | marqueur compte: '+(document.documentElement.hasAttribute('data-nico-account')?'OUI':'NON')];
     const seen=new Set();
     function add(e,label) {
@@ -624,7 +678,7 @@ private val script = """
     }
     function showCounters() {
       const paints=performance.getEntriesByType('paint').map(x=>x.name+': '+Math.round(x.startTime)+'ms');
-      panel.textContent=['V0.15 / injection '+began+'ms',...paints,
+      panel.textContent=['V0.16 / injection '+began+'ms',...paints,
         'Scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
         'Suspensions: '+stats.suspensions,'Formulaires caches: '+stats.hidden,'Champs visibles isoles: '+stats.isolated,
         'CSS retire/desactive: '+stats.styleLost,'Fond clair detecte: '+stats.white,
@@ -707,7 +761,17 @@ private val script = """
   // Stylesheets may finish loading after the first DOM scan.
   document.addEventListener('load',event=>{
     if(event.target instanceof Element && event.target.matches('link[rel="stylesheet"]')) update();
+    else photoLoaded(event);
   },true);
+  let photoResize=0;
+  window.addEventListener('resize',()=>{
+    clearTimeout(photoResize);
+    photoResize=setTimeout(()=>{
+      if(!themed||blocked())return;
+      document.querySelectorAll('img').forEach(roundPhoto);
+      for(const root of shadowRecords.keys())root.querySelectorAll('img').forEach(roundPhoto);
+    },180);
+  });
   new MutationObserver(records=>{
     const changed=new Set();
     let rescan=false;
@@ -791,8 +855,8 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
-    name = "Cdiscount AMOLED v0.15 (experimental)",
-    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation and improves customer account contrasts. Themes open customer-account Shadow DOM components; dark focus states for customer-account links; local CSS inspector retained. v0.15.",
+    name = "Cdiscount AMOLED v0.16 (experimental)",
+    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation and improves customer account contrasts. Themes open customer-account Shadow DOM components; dark focus states for customer-account links; rounded product photos; local CSS inspector retained. v0.16.",
     default = false
 ) {
     compatibleWith(target)
