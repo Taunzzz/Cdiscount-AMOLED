@@ -1,3 +1,9 @@
+## [1.0.0-dev.4](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.3...v1.0.0-dev.4) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* improve dynamic label contrast and set early dark WebView backing ([73de507](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/73de507a9fad7558e672fe7738d1852786927d88))
+
 ## [1.0.0-dev.3](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.2...v1.0.0-dev.3) (2026-12-28)
 
 ### 🐛 Bug Fixes
