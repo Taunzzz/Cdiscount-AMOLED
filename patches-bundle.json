@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-28T08:12:17",
-  "description": "## [1.0.0-dev.2](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.1...v1.0.0-dev.2) (2026-12-28)\n\n### 🐛 Bug Fixes\n\n* improve AMOLED contrast and preserve Cdiscount brand header ([5f86d2e](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/5f86d2e73f9925d92781d95e12f7f0f803867226))",
-  "download_url": "https://github.com/nicoleger17-lab/Cdiscount-AMOLED/releases/download/v1.0.0-dev.2/patches-1.0.0-dev.2.mpp",
+  "created_at": "2026-12-28T08:24:13",
+  "description": "## [1.0.0-dev.3](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.2...v1.0.0-dev.3) (2026-12-28)\n\n### 🐛 Bug Fixes\n\n* stabilize scrolling theme and improve dynamic controls contrast ([ff3d610](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/ff3d61097c353d8b53c7c3558c83840524d67f9e))",
+  "download_url": "https://github.com/nicoleger17-lab/Cdiscount-AMOLED/releases/download/v1.0.0-dev.3/patches-1.0.0-dev.3.mpp",
   "signature_download_url": "",
-  "version": "1.0.0-dev.2"
+  "version": "1.0.0-dev.3"
 }
