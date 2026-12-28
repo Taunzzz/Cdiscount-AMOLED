@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.0.0-dev.4** (`dev`) · **1 patch** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.0.0-dev.5** (`dev`) · **1 patch** across **1 app** · back to [README](README.md)
 
 ---
 
@@ -10,6 +10,6 @@
 
 | Patch | Details |
 |---|---|
-| **Cdiscount AMOLED v0.4 (experimental)** | Use the existing WebView fallback and darken browsing pages. Early black WebView backing, dynamic contrast, neutral-gradient treatment and reduced background transitions; preserves brand colors. v0.4. |
+| **Cdiscount AMOLED v0.5 (diagnostic)** | Use the existing WebView fallback and darken browsing pages. Early document-start theme with local visual diagnostics. v0.5. |
 
 ---

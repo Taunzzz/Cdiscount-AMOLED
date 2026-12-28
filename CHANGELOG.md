@@ -1,3 +1,9 @@
+## [1.0.0-dev.5](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.4...v1.0.0-dev.5) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* install theme at document start and add local contrast diagnostics ([0f79acd](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/0f79acdfe4e796ad3dd7badede4842743fafb663))
+
 ## [1.0.0-dev.4](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.3...v1.0.0-dev.4) (2026-12-28)
 
 ### 🐛 Bug Fixes
