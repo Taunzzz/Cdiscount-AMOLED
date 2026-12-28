@@ -20,14 +20,14 @@ private val script = """
   'use strict';
   if (window.top !== window) return;
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV09) return;
-  window.__nicoAmoledV09 = true;
+  if (window.__nicoAmoledV10) return;
+  window.__nicoAmoledV10 = true;
   const began=Math.round(performance.now());
   const stats={suspensions:0,hidden:0,isolated:0,styleLost:0,white:0,searchWhite:0};
   const events=[];
   function note(message){events.push(Math.round(performance.now())+'ms '+message);if(events.length>12)events.shift();}
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v09';
+  style.id = 'nico-amoled-v10';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
     'html body [data-nico-bg="base"]{background-color:#000!important;transition:none!important}',
@@ -46,7 +46,30 @@ private val script = """
   ].join('\n');
   const expectedCSS=style.textContent;
 
-  const skip = /(?:login|signin|sign-in|connexion|auth|checkout|payment|paiement|panier|cart|commande|order|account|compte|captcha)/i;
+  // Match actual authentication/payment routes, not the "order" host or
+  // account/cart names themselves. The official basket route is /basket.html.
+  const sensitivePath = /(?:login|logon|logout|logoff|sign[-_]?in|sign[-_]?up|connexion|deconnexion|authenticat|authoriz|oauth|(?:^|[\/._#-])sso(?:[\/._?#-]|$)|captcha|register|registration|inscription|identification|create[-_]?account|forgot|reset[-_]?password|password|mot[-_]?de[-_]?passe|checkout|payment|paiement|payer|3d[-_]?secure|(?:^|[\/._-])3ds(?:[\/._-]|$)|card[-_]?payment|credit[-_]?card|bank[-_]?card|banking|carte[-_]?bancaire|card[-_]?data|card[-_]?number|creditcard|bankcard|creditcarddata|billing)/i;
+  const sensitiveHost = /(?:^|\.)(?:auth|authentication|login|secure|checkout|payment|paiement)(?:\.|$)/i;
+  const checkoutPath = /(?:^|\/)(?:checkout|tunnel|commande|order|purchase)(?:\/|\.|$)/i;
+  function routeIsSensitive(host, pathname, hash, search) {
+    // Normalize encoded navigation paths without inspecting any form values.
+    let route=pathname+hash;
+    try{route=decodeURIComponent(route);}catch(_){}
+    if (sensitiveHost.test(host) || sensitivePath.test(route)) return true;
+    const params=new URLSearchParams(search);
+    for(const key of ['tab','step','stage','page','view','action']) {
+      const mode=params.get(key)||'';
+      if(/^(?:cards?|carddata|creditcards?|bankcards?|payment(?:data)?|paiement|checkout|billing|login|connexion|password|auth|3ds)$/i.test(mode)) return true;
+    }
+    const clientHost=host.toLowerCase()==='clients.cdiscount.com';
+    const orderHost=host.toLowerCase()==='order.cdiscount.com';
+    // The clients host includes order history; order/checkout hosts may
+    // also serve purchase steps. Keep unrecognized purchase paths original.
+    if (!clientHost && checkoutPath.test(route)) return true;
+    if (orderHost && !/^\/(?:account|customer|basket|cart|panier)(?:\/|\.|$)/i.test(pathname)) return true;
+    if (orderHost && /^\/(?:basket|cart|panier)\//i.test(pathname) && /(?:delivery|shipping|livraison|address|adresse|confirmation)/i.test(pathname)) return true;
+    return false;
+  }
   const media = '[data-nico-diagnostic],img,picture,svg,video,canvas,iframe,object,embed,script,style,[contenteditable=true]';
   const rgba = s => {
     const m = (s || '').match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%)?)?\s*\)$/i);
@@ -150,7 +173,7 @@ private val script = """
       ['data-nico-bg','data-nico-fg','data-nico-border','data-nico-search','data-nico-flat','data-nico-opacity'].forEach(k=>e.removeAttribute(k));
     });
   };
-  const privateInputs='input[type="password"],input[autocomplete*="password"],input[autocomplete^="cc-"]';
+  const privateInputs='input[type="password"],input[autocomplete*="password"],input[autocomplete*="cc-"],input[autocomplete~="one-time-code"],input[autocomplete~="webauthn"]';
   let protectedRoots=[], hiddenPresent=false, visiblePresent=false;
   function visibleField(e) {
     const rect=e.getBoundingClientRect();
@@ -163,7 +186,7 @@ private val script = """
     return true;
   }
   function blockReason() {
-    if (skip.test(location.hostname+location.pathname+location.hash)) return 'route sensible';
+    if (routeIsSensitive(location.hostname,location.pathname,location.hash,location.search)) return 'route sensible';
     // A product page may transiently mount a financing/login component.
     // Isolate its subtree rather than turning off the entire page theme.
     return '';
@@ -275,7 +298,7 @@ private val script = """
         e.removeAttribute('data-nico-fg');
         continue;
       }
-      const leaf=Array.from(e.childNodes).some(n=>n.nodeType===3 && n.textContent.trim());
+      const leaf=Array.from(e.childNodes).some(n=>n.nodeType===3 && n.length>0);
       if (!leaf) continue;
       const s=getComputedStyle(e), bg=bgOf(e);
       const fg=rgba(s.webkitTextFillColor)||rgba(s.color);
@@ -335,7 +358,7 @@ private val script = """
     button.addEventListener('click',()=>{
       if(!panel.hidden){panel.hidden=true;return;}
       const paints=performance.getEntriesByType('paint').map(x=>x.name+': '+Math.round(x.startTime)+'ms');
-      panel.textContent=['V0.9 / injection '+began+'ms',...paints,
+      panel.textContent=['V0.10 / injection '+began+'ms',...paints,
         'Suspensions: '+stats.suspensions,'Formulaires caches: '+stats.hidden,'Champs visibles isoles: '+stats.isolated,
         'CSS retire/desactive: '+stats.styleLost,'Fond clair detecte: '+stats.white,
         'Recherche claire detectee: '+stats.searchWhite,
@@ -428,8 +451,8 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
-    name = "Cdiscount AMOLED v0.9 (diagnostic)",
-    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme, isolated sensitive forms and local flash diagnostics. v0.9.",
+    name = "Cdiscount AMOLED v0.10 (experimental)",
+    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. v0.10.",
     default = false
 ) {
     compatibleWith(target)
