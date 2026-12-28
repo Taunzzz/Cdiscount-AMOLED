@@ -20,14 +20,14 @@ private val script = """
   'use strict';
   if (window.top !== window) return;
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV14) return;
-  window.__nicoAmoledV14 = true;
+  if (window.__nicoAmoledV15) return;
+  window.__nicoAmoledV15 = true;
   const began=Math.round(performance.now());
   const stats={suspensions:0,hidden:0,isolated:0,styleLost:0,white:0,searchWhite:0};
   const events=[];
   function note(message){events.push(Math.round(performance.now())+'ms '+message);if(events.length>12)events.shift();}
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v14';
+  style.id = 'nico-amoled-v15';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
     'html body [data-nico-bg="base"]{background-color:#000!important;transition:none!important}',
@@ -35,6 +35,7 @@ private val script = """
     'html body [data-nico-bg="soft-blue"]{background-color:#1a2339!important;transition:none!important}',
     'html body [data-nico-bg="soft-warm"]{background-color:#292512!important;transition:none!important}',
     'html body [data-nico-bg="soft-green"]{background-color:#142925!important;transition:none!important}',
+    'html body [data-nico-quiet-link]:is(:hover,:focus,:active){background-color:#1a2339!important;transition:none!important}',
     'html body [data-nico-fg="ink"]{color:#202a33!important}',
     'html body [data-nico-fg="inkblue"]{color:#292190!important}',
     'html[data-nico-account] body :where(a,button,[role="button"],[role="menuitem"],[role="tab"]):not([data-nico-private],[data-nico-private] *){-webkit-tap-highlight-color:rgba(125,149,255,.20)!important}',
@@ -123,6 +124,7 @@ private val script = """
   // Save the site's original inline declarations; only override visual colors.
   const forcedColors = new Map();
   const forcedSurfaces = new Map();
+  const focusForced=new Set();
   function forceSurfaceProperty(e, prop, value) {
     let saved=forcedSurfaces.get(e);
     if (!saved) { saved={}; forcedSurfaces.set(e,saved); }
@@ -189,10 +191,10 @@ private val script = """
     }
     forcedColors.delete(e);
   }
-  const markers=['data-nico-bg','data-nico-fg','data-nico-border','data-nico-search','data-nico-flat','data-nico-opacity'];
+  const markers=['data-nico-bg','data-nico-fg','data-nico-border','data-nico-search','data-nico-flat','data-nico-opacity','data-nico-quiet-link'];
   const markedSelector=markers.map(k=>'['+k+']').join(',');
   function clearElement(e) {
-    restoreColor(e);restoreSurface(e);
+    restoreColor(e);restoreSurface(e);focusForced.delete(e);
     markers.forEach(k=>e.removeAttribute(k));
   }
   // Web components may paint their card backgrounds inside open shadow
@@ -285,9 +287,8 @@ private val script = """
     protectedRoots=[];hiddenPresent=false;visiblePresent=false;
     for (const e of Array.from(forcedColors.keys())) restoreColor(e);
     for (const e of Array.from(forcedSurfaces.keys())) restoreSurface(e);
-    document.querySelectorAll('[data-nico-bg],[data-nico-fg],[data-nico-border],[data-nico-search],[data-nico-flat],[data-nico-opacity]').forEach(e=>{
-      ['data-nico-bg','data-nico-fg','data-nico-border','data-nico-search','data-nico-flat','data-nico-opacity'].forEach(k=>e.removeAttribute(k));
-    });
+    focusForced.clear();
+    document.querySelectorAll(markedSelector).forEach(e=>markers.forEach(k=>e.removeAttribute(k)));
   };
   const privateInputs='input[type="password"],input[autocomplete*="password"],input[autocomplete*="cc-"],input[autocomplete~="one-time-code"],input[autocomplete~="webauthn"]';
   let protectedRoots=[], hiddenPresent=false, visiblePresent=false;
@@ -343,6 +344,13 @@ private val script = """
   function protectedElement(e) {return protectedRoots.some(root=>root===e || root.contains(e) || inComposedTree(e,root));}
   let themed = false;
   const control = 'button,[role="button"],[role="tab"],[role="option"],[role="radio"]';
+  // A transparent navigation row on a dark neutral surface may acquire
+  // a pale :hover/:focus background without a DOM mutation.
+  const quietLink='a,[role="menuitem"],[role="link"]';
+  function quietSurface(color, parent, image) {
+    return !!color && color[3]<=.05 && image==='none' && !!parent &&
+      luminance(parent)<.13 && neutral(parent);
+  }
   function update(elements) {
     if (!document.documentElement) return;
     const reason=blockReason();
@@ -375,7 +383,7 @@ private val script = """
     const first = !themed || recovered;
     themed = true;
     for (const e of forcedColors.keys()) if (!e.isConnected) { restoreColor(e); }
-    for (const e of forcedSurfaces.keys()) if (!e.isConnected) { restoreSurface(e); }
+    for (const e of forcedSurfaces.keys()) if (!e.isConnected) { restoreSurface(e);focusForced.delete(e); }
     const candidates=first||!elements?Array.from(document.querySelectorAll('body *')):Array.from(new Set([...elements,...released]));
     // Include internals of every newly discovered component and of the
     // shadow roots touched by this scan; not the unrelated browsing page.
@@ -397,6 +405,20 @@ private val script = """
           !e.matches(privateInputs)) {
         if (!e.hasAttribute('data-nico-search')) e.setAttribute('data-nico-search','');
         stabilizeSurface(e,'card');
+      }
+      const isQuiet=account && e.hasAttribute('data-nico-quiet-link');
+      const focused=isQuiet && e.matches(':hover,:focus,:active');
+      if(focusForced.has(e) && !focused){restoreSurface(e);focusForced.delete(e);}
+      if(focused) {
+        // CSS handles ordinary pseudo-class changes before paint. Use
+        // a reversible inline fallback only if a site rule still wins.
+        const color=rgba(getComputedStyle(e).backgroundColor);
+        if(accountTint(color)) {
+          forceSurfaceProperty(e,'background-color',surfaces['soft-blue']);
+          focusForced.add(e);
+        }
+        // Do not turn a temporary focus background into a permanent card.
+        continue;
       }
       const s = getComputedStyle(e);
       const bg = rgb(s.backgroundColor);
@@ -450,6 +472,12 @@ private val script = """
         restoreColor(e);
         e.removeAttribute('data-nico-fg');
         continue;
+      }
+      if(account && e.matches(quietLink) && !e.closest('[disabled],[aria-disabled="true"]')) {
+        const q=getComputedStyle(e);
+        const quiet=quietSurface(rgba(q.backgroundColor),bgOf(composedParent(e)),q.backgroundImage);
+        if(quiet)e.setAttribute('data-nico-quiet-link','');
+        else if(!e.matches(':hover,:focus,:active'))e.removeAttribute('data-nico-quiet-link');
       }
       const leaf=Array.from(e.childNodes).some(n=>n.nodeType===3 && n.length>0);
       if (!leaf) continue;
@@ -555,7 +583,7 @@ private val script = """
   }
   function inspectAt(x,y,target) {
     if(blocked() || !inspectable(target)) return ['Zone protegee ou indisponible'];
-    const out=['V0.14 CSS | scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
+    const out=['V0.15 CSS | scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
       'Theme actif: '+(themed?'OUI':'NON')+' | marqueur compte: '+(document.documentElement.hasAttribute('data-nico-account')?'OUI':'NON')];
     const seen=new Set();
     function add(e,label) {
@@ -596,7 +624,7 @@ private val script = """
     }
     function showCounters() {
       const paints=performance.getEntriesByType('paint').map(x=>x.name+': '+Math.round(x.startTime)+'ms');
-      panel.textContent=['V0.14 / injection '+began+'ms',...paints,
+      panel.textContent=['V0.15 / injection '+began+'ms',...paints,
         'Scope compte: '+(accountPage(location.hostname,location.pathname)?'OUI':'NON')+' | Shadow DOM ouverts: '+shadowRecords.size,
         'Suspensions: '+stats.suspensions,'Formulaires caches: '+stats.hidden,'Champs visibles isoles: '+stats.isolated,
         'CSS retire/desactive: '+stats.styleLost,'Fond clair detecte: '+stats.white,
@@ -763,8 +791,8 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
-    name = "Cdiscount AMOLED v0.14 (experimental)",
-    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation and improves customer account contrasts. Themes open customer-account Shadow DOM components; local CSS inspector retained. v0.14.",
+    name = "Cdiscount AMOLED v0.15 (experimental)",
+    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation and improves customer account contrasts. Themes open customer-account Shadow DOM components; dark focus states for customer-account links; local CSS inspector retained. v0.15.",
     default = false
 ) {
     compatibleWith(target)
