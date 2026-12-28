@@ -1,3 +1,9 @@
+## [1.0.0-dev.14](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.13...v1.0.0-dev.14) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* theme open Shadow DOM surfaces in customer account ([695f48d](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/695f48ddc8cde8e7b8091b2e646bdd5821dd3e60))
+
 ## [1.0.0-dev.13](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.12...v1.0.0-dev.13) (2026-12-28)
 
 ### 🐛 Bug Fixes
