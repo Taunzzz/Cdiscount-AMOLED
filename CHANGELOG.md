@@ -1,3 +1,9 @@
+## [1.0.0-dev.9](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.8...v1.0.0-dev.9) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* isolate sensitive forms without suspending the browsing theme ([33856a1](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/33856a1faa2fc6d52838c57830f12f8aa49a7df0))
+
 ## [1.0.0-dev.8](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.7...v1.0.0-dev.8) (2026-12-28)
 
 ### 🐛 Bug Fixes
