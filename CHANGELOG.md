@@ -1,3 +1,9 @@
+## [1.0.0-dev.3](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.2...v1.0.0-dev.3) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* stabilize scrolling theme and improve dynamic controls contrast ([ff3d610](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/ff3d61097c353d8b53c7c3558c83840524d67f9e))
+
 ## [1.0.0-dev.2](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.1...v1.0.0-dev.2) (2026-12-28)
 
 ### 🐛 Bug Fixes
