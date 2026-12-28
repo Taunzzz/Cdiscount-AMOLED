@@ -20,11 +20,10 @@ private val script = """
   'use strict';
   if (window.top !== window) return;
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV05) return;
-  window.__nicoAmoledV05 = true;
-  const startedAt = Math.round(performance.now());
+  if (window.__nicoAmoledV06) return;
+  window.__nicoAmoledV06 = true;
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v05';
+  style.id = 'nico-amoled-v06';
   style.textContent = [
     'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
     'html body [data-nico-bg="base"]{background-color:#000!important;transition:none!important}',
@@ -42,7 +41,7 @@ private val script = """
   ].join('\n');
 
   const skip = /(?:login|signin|sign-in|connexion|auth|checkout|payment|paiement|panier|cart|commande|order|account|compte|captcha)/i;
-  const media = '[data-nico-inspector],img,picture,svg,video,canvas,iframe,object,embed,script,style,[contenteditable=true]';
+  const media = 'img,picture,svg,video,canvas,iframe,object,embed,script,style,[contenteditable=true]';
   const rgba = s => {
     const m = (s || '').match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%)?)?\s*\)$/i);
     if (!m) return null;
@@ -61,9 +60,40 @@ private val script = """
   const luminance = c => c.map(v => { const x=v/255; return x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4); }).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
   const contrast = (a,b) => {const x=luminance(a), y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
   const mediaWrapper = e => e.children.length > 0 && Array.from(e.children).every(x=>x.matches('img,picture,svg,video,canvas'));
+  // Save the site's original inline declarations; only override visual colors.
+  const forcedColors = new Map();
+  const foregrounds = {light:'#f2f2f2',blue:'#b0b0ff',green:'#69d998',red:'#ff7097'};
+  const properties = ['color','-webkit-text-fill-color'];
+  function forceColor(e, color) {
+    let saved=forcedColors.get(e);
+    if (!saved) { saved={}; forcedColors.set(e,saved); }
+    for (const prop of properties) {
+      const current=e.style.getPropertyValue(prop), priority=e.style.getPropertyPriority(prop);
+      const old=saved[prop];
+      if (old && old.requested===color && current===old.applied && priority==='important') continue;
+      if (!old || current!==old.applied || priority!=='important') {
+        saved[prop]={value:current,priority,applied:'',requested:''};
+      }
+      // CSSOM canonicalizes hex colors to rgb(); compare the actual declaration.
+      e.style.setProperty(prop,color,'important');
+      saved[prop].applied=e.style.getPropertyValue(prop);
+      saved[prop].requested=color;
+    }
+  }
+  function restoreColor(e) {
+    const saved=forcedColors.get(e);
+    if (!saved) return;
+    for (const prop of properties) {
+      const old=saved[prop];
+      if (e.style.getPropertyValue(prop)!==old.applied || e.style.getPropertyPriority(prop)!=='important') continue;
+      if (old.value) e.style.setProperty(prop,old.value,old.priority);
+      else e.style.removeProperty(prop);
+    }
+    forcedColors.delete(e);
+  }
   const cleanup = () => {
     style.remove();
-    document.querySelector('[data-nico-inspector]')?.remove();
+    for (const e of Array.from(forcedColors.keys())) restoreColor(e);
     document.querySelectorAll('[data-nico-bg],[data-nico-fg],[data-nico-border],[data-nico-search],[data-nico-flat],[data-nico-opacity]').forEach(e=>{
       ['data-nico-bg','data-nico-fg','data-nico-border','data-nico-search','data-nico-flat','data-nico-opacity'].forEach(k=>e.removeAttribute(k));
     });
@@ -83,6 +113,7 @@ private val script = """
     if (!document.body) return;
     const first = !themed;
     themed = true;
+    for (const e of forcedColors.keys()) if (!e.isConnected) { restoreColor(e); }
     const all = (first || !elements ? Array.from(document.querySelectorAll('body *')) : Array.from(elements))
       .filter(e=>e.isConnected && !e.closest(media) && e!==document.body && e!==document.documentElement);
     // Keep saturated colors (brand header, prices, promotional artwork).
@@ -123,12 +154,32 @@ private val script = """
     }
     const labelControl = control+',a,label,[role="link"],[role="menuitem"],[role="checkbox"]';
     for (const e of all) {
-      if (e.matches('input,textarea,select') || e.closest('[disabled],[aria-disabled="true"]')) continue;
+      if (e.matches('input,textarea,select') || e.closest('[disabled],[aria-disabled="true"]')) {
+        restoreColor(e);
+        e.removeAttribute('data-nico-fg');
+        continue;
+      }
       const leaf=Array.from(e.childNodes).some(n=>n.nodeType===3 && n.textContent.trim());
       if (!leaf) continue;
       const s=getComputedStyle(e), bg=bgOf(e);
       const fg=rgba(s.webkitTextFillColor)||rgba(s.color);
-      if (!fg || !bg || !neutral(bg) || luminance(bg)>.20) continue;
+      if (!fg || !bg || !neutral(bg) || luminance(bg)>.20) {
+        if (forcedColors.has(e)) { restoreColor(e); e.removeAttribute('data-nico-fg'); }
+        continue;
+      }
+      // Verified on a Galaxy S23: c-tabs__control is marked light but the
+      // site's important rule wins. Target the component, never its label.
+      const pill=e.closest('.c-tabs--pills .c-tabs__control');
+      if (pill) {
+        const ps=getComputedStyle(pill), border=rgb(ps.borderTopColor);
+        const selected=pill.matches('[aria-selected="true"],[aria-pressed="true"],[aria-current="true"],.is-active,.active') ||
+          !!pill.parentElement?.matches('.is-active,.active,[aria-selected="true"]') ||
+          (border && border[2]>border[0]+30 && border[2]>border[1]+30);
+        const kind=selected?'blue':'light';
+        if (e.getAttribute('data-nico-fg')!==kind) e.setAttribute('data-nico-fg',kind);
+        forceColor(e,foregrounds[kind]);
+        continue;
+      }
       const interactive=e.closest(labelControl);
       let alpha=fg[3]; const faded=[];
       for(let n=e;n && n!==document.body;n=n.parentElement) {
@@ -146,54 +197,36 @@ private val script = """
       else if (!neutral(fg.slice(0,3)) && fg[0]>fg[1]*1.18 && fg[0]>fg[2]*.94) kind='red';
       else if (!neutral(fg.slice(0,3)) && fg[2]>fg[1]*1.15 && fg[2]>fg[0]*1.15) kind='blue';
       if (!e.hasAttribute('data-nico-fg')) e.setAttribute('data-nico-fg',kind);
+      // The site's own high-specificity !important declarations can still
+      // win against our stylesheet. Confirm the result before overriding.
+      const resolved=getComputedStyle(e);
+      const actual=rgba(resolved.webkitTextFillColor)||rgba(resolved.color);
+      if (actual && contrast(composite(actual,bg),bg)<4.5) {
+        forceColor(e,foregrounds[e.getAttribute('data-nico-fg')]||foregrounds.light);
+      }
     }
   }
 
-  // Local-only diagnostic: no page content, account data, URLs or network calls.
-  let armed=false;
-  function ensureInspector() {
-    if (!document.body || blocked() || document.querySelector('[data-nico-inspector]')) return;
-    const host=document.createElement('div');
-    host.setAttribute('data-nico-inspector','');
-    host.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;bottom:74px!important;right:10px!important;max-width:96vw!important;';
-    const shadow=host.attachShadow({mode:'open'});
-    shadow.innerHTML='<style>:host{color-scheme:dark}button{background:#242424;color:#fff;border:1px solid #888;border-radius:10px;padding:8px;font:12px sans-serif}pre{box-sizing:border-box;white-space:pre-wrap;overflow-wrap:anywhere;max-height:58vh;overflow:auto;width:min(94vw,420px);background:#111;color:#fff;border:1px solid #888;border-radius:8px;padding:10px;font:11px/1.3 monospace;margin:4px 0}</style><button id="pick">AMOLED · Diagnostic</button><button id="close" hidden>Fermer</button><pre hidden></pre>';
-    const pick=shadow.querySelector('#pick'), close=shadow.querySelector('#close'), panel=shadow.querySelector('pre');
-    function clear(){armed=false;panel.hidden=true;close.hidden=true;pick.textContent='AMOLED · Diagnostic';}
-    close.addEventListener('click',clear);
-    pick.addEventListener('click',()=>{armed=true;panel.hidden=true;close.hidden=false;pick.textContent='Touchez un titre sombre';});
-    document.addEventListener('click',function inspect(ev){
-      if(!host.isConnected){document.removeEventListener('click',inspect,true);return;}
-      if(!armed||blocked()||ev.composedPath().includes(host))return;
-      armed=false;ev.preventDefault();ev.stopImmediatePropagation();
-      const p=performance.getEntriesByType('paint').map(x=>x.name+': '+Math.round(x.startTime)+'ms').join(', ');
-      const out=['V0.5 | injection: '+startedAt+'ms',p||'Paint timing indisponible'];
-      let e=ev.composedPath().find(x=>x instanceof Element);
-      for(let i=0;e&&i<6;i++){
-        const s=getComputedStyle(e);
-        const cls=(e.getAttribute('class')||'').split(/\s+/).slice(0,3).join('.').slice(0,80);
-        out.push(e.tagName+(cls?'.'+cls:'')+(e.getRootNode() instanceof ShadowRoot?' [shadow]':''));
-        out.push('fg '+s.color+' / fill '+s.webkitTextFillColor+' / opacity '+s.opacity);
-        out.push('bg '+s.backgroundColor+' / '+(s.backgroundImage==='none'?'none':'image')+' / border '+s.borderTopColor);
-        out.push('patch bg='+ (e.getAttribute('data-nico-bg')||'-')+' fg='+(e.getAttribute('data-nico-fg')||'-'));
-        const r=e.getRootNode();e=e.parentElement || (r instanceof ShadowRoot?r.host:null);
-      }
-      panel.textContent=out.join('\n');panel.hidden=false;close.hidden=false;pick.textContent='Inspecter un autre titre';
-    },true);
-    document.body.appendChild(host);
-  }
-
   update();
-  ensureInspector();
+  // Stylesheets may finish loading after the first DOM scan.
+  document.addEventListener('load',event=>{
+    if(event.target instanceof Element && event.target.matches('link[rel="stylesheet"]')) update();
+  },true);
   new MutationObserver(records=>{
     const changed=new Set();
     for (const r of records) {
-      if (r.type==='attributes' && r.target instanceof Element) {
+      if (r.type==='characterData') {
+        if(r.target.parentElement) changed.add(r.target.parentElement);
+      } else if (r.type==='attributes' && r.target instanceof Element) {
         changed.add(r.target);
         r.target.querySelectorAll('*').forEach(e=>changed.add(e));
       } else {
         for (const node of r.addedNodes) {
-          if (!(node instanceof Element) || node===style) continue;
+          if (!(node instanceof Element)) {
+            if(node.nodeType===3 && r.target instanceof Element) changed.add(r.target);
+            continue;
+          }
+          if (node===style) continue;
           changed.add(node);
           node.querySelectorAll('*').forEach(e=>changed.add(e));
         }
@@ -202,10 +235,9 @@ private val script = """
     // Never strip dark attributes on scroll/class changes. Apply new tiles
     // in the same mutation callback, before the next browser paint.
     if (changed.size || blocked() || !themed) update(changed);
-    ensureInspector();
-  }).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','type','aria-selected','aria-pressed','aria-disabled','disabled','hidden']});
+  }).observe(document,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['class','style','type','aria-selected','aria-pressed','aria-disabled','disabled','hidden']});
   let path=location.href;
-  setInterval(()=>{if(location.href!==path){path=location.href;update();ensureInspector();}},250);
+  setInterval(()=>{if(location.href!==path){path=location.href;update();}},250);
 })();
 """.trimIndent()
 
@@ -213,8 +245,8 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
-    name = "Cdiscount AMOLED v0.5 (diagnostic)",
-    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme with local visual diagnostics. v0.5.",
+    name = "Cdiscount AMOLED v0.6 (experimental)",
+    description = "Use the existing WebView fallback and darken browsing pages. Early document-start theme and verified dynamic pill contrast fix. No diagnostic overlay. v0.6.",
     default = false
 ) {
     compatibleWith(target)
