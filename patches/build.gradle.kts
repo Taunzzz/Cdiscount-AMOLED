@@ -10,15 +10,15 @@ plugins {
     alias(libs.plugins.animalsniffer)
 }
 
-group = "app.template"
+group = "nico.patches"
 
 patches {
     // TODO: Update this section with your project details.
     about {
-        name = "UserXYZ Patches"
-        description = "Patches for apps I like"
-        source = "git@github.com:UserXYZ/morphe-patches.git"
-        author = "Awesome dev"
+        name = "Cdiscount AMOLED"
+        description = "Experimental AMOLED theme for Cdiscount"
+        source = "https://github.com/nicoleger17-lab/Cdiscount-AMOLED"
+        author = "Nico"
         contact = "na"
         website = "na"
         license = "GPLv3"
