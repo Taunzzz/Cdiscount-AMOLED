@@ -16,49 +16,96 @@ private val script = """
 (function () {
   'use strict';
   if (location.protocol !== 'https:' || !/(^|\.)cdiscount\.com$/i.test(location.hostname)) return;
-  if (window.__nicoAmoledV01) return;
-  window.__nicoAmoledV01 = true;
+  if (window.__nicoAmoledV02) return;
+  window.__nicoAmoledV02 = true;
   const style = document.createElement('style');
-  style.id = 'nico-amoled-v01';
-  style.textContent = `html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}
-    [data-nico-bg="base"]{background-color:#000!important}
-    [data-nico-bg="card"]{background-color:#121212!important}
-    [data-nico-fg]{color:#eee!important}
-    [data-nico-border]{border-color:#303030!important}`;
+  style.id = 'nico-amoled-v02';
+  style.textContent = [
+    'html,body{background-color:#000!important;color:#eee!important;color-scheme:dark!important}',
+    'html body [data-nico-bg="base"]{background-color:#000!important}',
+    'html body [data-nico-bg="card"]{background-color:#121212!important}',
+    'html body [data-nico-fg="light"]{color:#f2f2f2!important}',
+    'html body [data-nico-border]{border-color:#303030!important}',
+    'html body input[data-nico-search]{background:#121212!important;color:#fff!important;caret-color:#fff!important}',
+    'html body input[data-nico-search]::placeholder{color:#bdbdbd!important;opacity:1}',
+    'html body [data-nico-fg="green"]{color:#69d998!important}',
+    'html body [data-nico-fg="red"]{color:#ff7097!important}'
+  ].join('\n');
+
+  const skip = /(?:login|signin|sign-in|connexion|auth|checkout|payment|paiement|panier|cart|commande|order|account|compte|captcha)/i;
+  const media = 'img,picture,svg,video,canvas,iframe,object,embed,script,style,[contenteditable=true]';
   const rgb = s => {
     const m = s.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
     if (!m || (m[4] && Number(m[4]) < .98)) return null;
     return [Number(m[1]), Number(m[2]), Number(m[3])];
   };
-  const neutral = c => c && Math.max(...c) - Math.min(...c) <= 24;
-  const bright = c => neutral(c) && Math.min(...c) >= 180;
-  const dark = c => neutral(c) && Math.max(...c) <= 130;
+  const neutral = c => c && Math.max(...c) - Math.min(...c) <= 35;
+  const luminance = c => c.map(v => { const x=v/255; return x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4); }).reduce((s,v,i)=>s+v*[.2126,.7152,.0722][i],0);
+  const contrast = (a,b) => {const x=luminance(a), y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+  const mediaWrapper = e => e.children.length > 0 && Array.from(e.children).every(x=>x.matches('img,picture,svg,video,canvas'));
+  const cleanup = () => {
+    style.remove();
+    document.querySelectorAll('[data-nico-bg],[data-nico-fg],[data-nico-border],[data-nico-search]').forEach(e=>{
+      ['data-nico-bg','data-nico-fg','data-nico-border','data-nico-search'].forEach(k=>e.removeAttribute(k));
+    });
+  };
+  function blocked() {
+    return skip.test(location.hostname+location.pathname+location.hash) || document.querySelector('input[type="password"]');
+  }
   let pending = false;
-  const skip = /(?:login|signin|sign-in|connexion|auth|checkout|payment|paiement|panier|cart|commande|order|account|compte|captcha)/i;
   function update() {
     pending = false;
     if (!document.documentElement || !document.body) return;
-    // Leave login, checkout, account and any page containing a password input untouched.
-    if (skip.test(location.hostname + location.pathname) || document.querySelector('input[type="password"]')) {
-      style.remove();
-      return;
-    }
+    if (blocked()) { cleanup(); return; }
     if (!style.isConnected) document.documentElement.appendChild(style);
-    for (const e of document.querySelectorAll('body *')) {
-      if (e.closest('img,picture,svg,video,canvas,iframe,object,embed,script,style,input,textarea,select,button,[contenteditable=true]')) continue;
-      const s = getComputedStyle(e);
-      if (!e.hasAttribute('data-nico-bg') && s.backgroundImage === 'none' && bright(rgb(s.backgroundColor))) {
-        e.setAttribute('data-nico-bg', /^(MAIN|HEADER|FOOTER|NAV|SECTION)$/.test(e.tagName) ? 'base' : 'card');
+
+    const all = Array.from(document.querySelectorAll('body *')).filter(e=>!e.closest(media));
+    // Keep saturated colors (brand header, prices, promotional artwork).
+    const viewport = window.innerWidth;
+    for (const e of all) {
+      if (e.matches('input[type="search"],input[type="text"],input:not([type]),input[role="searchbox"]')) {
+        if (!e.hasAttribute('data-nico-search')) e.setAttribute('data-nico-search','');
       }
-      if (!e.hasAttribute('data-nico-border') && bright(rgb(s.borderTopColor)) && parseFloat(s.borderTopWidth) > 0) e.setAttribute('data-nico-border','');
-      if (!e.hasAttribute('data-nico-fg') && dark(rgb(s.color))) e.setAttribute('data-nico-fg','');
+      const s = getComputedStyle(e);
+      const bg = rgb(s.backgroundColor);
+      if (neutral(bg) && s.backgroundImage==='none' && !mediaWrapper(e) && !e.hasAttribute('data-nico-bg') && !e.matches('input,textarea,select')) {
+        const fullWidth = e.clientWidth >= viewport * .88;
+        const surface = /^(MAIN|HEADER|FOOTER|NAV|SECTION)$/.test(e.tagName) || fullWidth || Math.max(...bg)<=32;
+        e.setAttribute('data-nico-bg',surface?'base':'card');
+      }
+      const border = rgb(s.borderTopColor);
+      if (neutral(border) && Math.min(...border)>100 && parseFloat(s.borderTopWidth)>0 && !e.hasAttribute('data-nico-border')) e.setAttribute('data-nico-border','');
+    }
+    // Compute the actual background after recoloring, walking through transparent ancestors.
+    const backgrounds = new WeakMap();
+    function bgOf(e) {
+      if (!e) return [0,0,0];
+      if (backgrounds.has(e)) return backgrounds.get(e);
+      const s=getComputedStyle(e), c=rgb(s.backgroundColor);
+      const bg=s.backgroundImage!=='none'?null:(c||bgOf(e.parentElement));
+      backgrounds.set(e,bg);
+      return bg;
+    }
+    for (const e of all) {
+      if (e.hasAttribute('data-nico-fg') || e.matches('input,textarea,select')) continue;
+      const s=getComputedStyle(e), fg=rgb(s.color), bg=bgOf(e);
+      if (!fg || !bg || !neutral(bg) || luminance(bg)>.16 || contrast(fg,bg)>=4.5) continue;
+      let kind='light';
+      if (!neutral(fg) && fg[1]>fg[0]*1.18 && fg[1]>fg[2]*1.10) kind='green';
+      else if (!neutral(fg) && fg[0]>fg[1]*1.18 && fg[0]>fg[2]*.94) kind='red';
+      e.setAttribute('data-nico-fg',kind);
     }
   }
-  function schedule() { if (!pending) { pending = true; setTimeout(update, 100); } }
+  function schedule() { if (!pending) { pending=true; setTimeout(update,180); } }
   update();
-  new MutationObserver(schedule).observe(document.documentElement, {childList:true,subtree:true});
-  let path = location.href;
-  setInterval(() => { if (location.href !== path) { path = location.href; schedule(); } }, 500);
+  new MutationObserver(records=>{
+    for (const r of records) if (r.type==='attributes' && r.target instanceof Element) {
+      ['data-nico-bg','data-nico-fg','data-nico-border'].forEach(k=>r.target.removeAttribute(k));
+    }
+    schedule();
+  }).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
+  let path=location.href;
+  setInterval(()=>{if(location.href!==path){path=location.href;cleanup();schedule();}},500);
 })();
 """.trimIndent()
 
@@ -67,7 +114,7 @@ private fun smaliString(value: String) = "\"" + value.replace("\\", "\\\\").repl
 @Suppress("unused")
 val cdiscountAmoledPatch = patch(
     name = "Cdiscount AMOLED (experimental)",
-    description = "Use the existing WebView fallback and darken browsing pages. Login and checkout remain unmodified. v0.1.",
+    description = "Use the existing WebView fallback and darken browsing pages. Improved black backgrounds, readable labels and dark search; preserves brand colors. v0.2.",
     default = false
 ) {
     compatibleWith(target)
