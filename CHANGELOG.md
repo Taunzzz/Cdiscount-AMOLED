@@ -1,3 +1,9 @@
+## [1.0.0-dev.11](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.10...v1.0.0-dev.11) (2026-12-28)
+
+### 🐛 Bug Fixes
+
+* restore Android back navigation in Cdiscount WebView ([2e54f30](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/2e54f307a744bf5c74917165b78f2a0e6d21863c))
+
 ## [1.0.0-dev.10](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.9...v1.0.0-dev.10) (2026-12-28)
 
 ### ✨ New Features

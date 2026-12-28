@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.0.0-dev.10** (`dev`) · **1 patch** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.0.0-dev.11** (`dev`) · **1 patch** across **1 app** · back to [README](README.md)
 
 ---
 
@@ -10,6 +10,6 @@
 
 | Patch | Details |
 |---|---|
-| **Cdiscount AMOLED v0.10 (experimental)** | Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. v0.10. |
+| **Cdiscount AMOLED v0.11 (experimental)** | Use the existing WebView fallback and darken browsing pages. Early document-start theme for browsing, basket and customer account; excludes authentication and payment. Restores Android back navigation. v0.11. |
 
 ---
