@@ -1,3 +1,9 @@
+## [1.0.0-dev.18](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.17...v1.0.0-dev.18) (2026-12-28)
+
+### ✨ New Features
+
+* add floating scroll-to-top button for long browsing pages ([a2eb36c](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/commit/a2eb36c56c43d675e05ff85332ef1f0f53f678dd))
+
 ## [1.0.0-dev.17](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/compare/v1.0.0-dev.16...v1.0.0-dev.17) (2026-12-28)
 
 ### 🐛 Bug Fixes
