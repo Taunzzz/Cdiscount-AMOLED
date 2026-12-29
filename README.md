@@ -9,7 +9,7 @@ Les deux patchs utilisent la WebView de secours intégrée à Cdiscount et conse
 
 ## Aperçu / Preview
 
-| Application d'origine / Original | Thème AMOLED / AMOLED theme |
+| Original | AMOLED |
 | --- | --- |
 | <img src="docs/screenshots/original.webp" alt="Cdiscount original" width="300"> | <img src="docs/screenshots/amoled.webp" alt="Cdiscount AMOLED" width="300"> |
 
