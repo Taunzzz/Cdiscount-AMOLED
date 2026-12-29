@@ -17,7 +17,7 @@ patches {
     about {
         name = "Cdiscount AMOLED"
         description = "Independent AMOLED and scroll-to-top patches for Cdiscount"
-        source = "https://github.com/nicoleger17-lab/Cdiscount-AMOLED"
+        source = "https://github.com/Taunzzz/Cdiscount-AMOLED"
         author = "Nico"
         contact = "na"
         website = "na"
