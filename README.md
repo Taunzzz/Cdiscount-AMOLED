@@ -7,6 +7,12 @@ Deux patchs indépendants pour Cdiscount sur Android, à utiliser avec Morphe Ma
 
 Les deux patchs utilisent la WebView de secours intégrée à Cdiscount et conservent la navigation Retour Android. Aucun APK modifié n'est distribué. Le code du patch n'ajoute ni télémétrie ni collecte de saisies.
 
+## Aperçu / Preview
+
+| Application d'origine / Original | Thème AMOLED / AMOLED theme |
+| --- | --- |
+| <img src="docs/screenshots/original.webp" alt="Cdiscount original" width="300"> | <img src="docs/screenshots/amoled.webp" alt="Cdiscount AMOLED" width="300"> |
+
 ## Installation / Installation
 
 Version cible : **4.40.0-twa (build 1176)**. Les autres versions ne sont pas validées.
@@ -17,7 +23,7 @@ Ajoutez ce dépôt dans Morphe Manager, choisissez Cdiscount, puis sélectionnez
   <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
 </a>
 
-English: AMOLED darkens browsing, cart and account while preserving brand colors and excluding login/payment. Scroll to top is independently selectable. This is an unofficial community project, not affiliated with Cdiscount or Samsung.
+English: AMOLED darkens browsing, cart and account while preserving brand colors and excluding login/payment. Scroll to top is independently selectable. This is an unofficial community project, not affiliated with Cdiscount.
 
 ## Patches
 
