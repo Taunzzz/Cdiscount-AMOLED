@@ -19,7 +19,7 @@ Version cible : **4.40.0-twa (build 1176)**. Les autres versions ne sont pas val
 
 Ajoutez ce dépôt dans Morphe Manager, choisissez Cdiscount, puis sélectionnez les patchs souhaités.
 
-<a href="https://morphe.software/add-source?github=nicoleger17-lab/Cdiscount-AMOLED">
+<a href="https://morphe.software/add-source?github=Taunzzz/Cdiscount-AMOLED">
   <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
 </a>
 
@@ -28,7 +28,7 @@ English: AMOLED darkens browsing, cart and account while preserving brand colors
 ## Patches
 
 <!-- PATCHES_START -->
-> **[v1.0.0](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/releases/tag/v1.0.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**2 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.0.0](https://github.com/Taunzzz/Cdiscount-AMOLED/releases/tag/v1.0.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**2 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
