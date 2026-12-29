@@ -22,11 +22,11 @@ English: AMOLED darkens browsing, cart and account while preserving brand colors
 ## Patches
 
 <!-- PATCHES_START -->
-> **[v1.0.0-dev.20](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/releases/tag/v1.0.0-dev.20)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**1 patch** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.0.0](https://github.com/nicoleger17-lab/Cdiscount-AMOLED/releases/tag/v1.0.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**2 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
-| 1 | [**Cdiscount**](PATCHES.md#cdiscount-cdiscountmobile) | 1 | `experimental 4.40.0-twa` | [`cdiscount.mobile`](https://play.google.com/store/apps/details?id=cdiscount.mobile) |
+| 1 | [**Cdiscount**](PATCHES.md#cdiscount-cdiscountmobile) | 2 | `4.40.0-twa` | [`cdiscount.mobile`](https://play.google.com/store/apps/details?id=cdiscount.mobile) |
 <!-- PATCHES_END -->
 
 ## Build
